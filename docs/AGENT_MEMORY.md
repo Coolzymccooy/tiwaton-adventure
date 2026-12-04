@@ -1,6 +1,6 @@
 # Agent Handoff Memory — Production Readiness and Next To-Dos
 
-Last updated: 2026-06-16
+Last updated: 2026-12-04
 
 ## Production status
 
@@ -53,6 +53,21 @@ Validated locally:
    - Local daily path cache.
    - Local learning streak cache.
    - Parent/Teacher dashboard summaries.
+
+## Engagement loop and voice (2026-12-04)
+
+- **All rewards go through `services/progress.ts`.** Use `grantRewards()` for XP/coins/badges and `updateStats()` for other progress. Both read the latest stats first. Do not spread a `stats` copy from component state into `saveGameStats()`; that overwrote rewards earned elsewhere.
+- **Daily quests complete from real play.** Pages call `trackEvent()`; `QUEST_RULES` in `progress.ts` decide completion. Every quest in `daily-challenges.ts` must have a rule (a test checks this). Finishing all three grants the daily chest (+100 XP, +50 coins).
+- **Daily learning path ticks off when the matching activity is done**, not when the task is tapped.
+- **Streak** lives in `gameStats.journey.streak`. Any XP-earning activity counts. Every 7 days earns a "camp rest" (max 2) that covers a missed day automatically.
+- **Explorer kit (coin shop):** items in `data/explorer-items.ts`, bought with `buyItem()`, shown by `ExplorerAvatar`.
+- **Sync:** XP/coins/badges are written only as `increment()`/`arrayUnion()` deltas. Unsent deltas wait in a per-profile ledger in localStorage (`tiwaton_pending_stats_<id>`) and flush one at a time (overlapping flushes double-count). `subscribeToGameStats()` merges cloud + pending; progress fields take the furthest value. Mountain progress and quest completions are mirrored into `gameStats.journey`.
+- **Voice:** `server/routes/tts.routes.cjs` serves free Microsoft Edge neural voices (client ported from BiblefuelStudio). Characters: coach, narrator, hero, elder. Clips are cached in memory and on disk. `services/audio.ts` plays clips and falls back to browser speech. Coach lines are in `services/coach.ts`: encouraging only, never mocking.
+- Set `EDGE_TTS_ENABLED=false` on the server to turn neural voice off.
+
+### Known gaps (next)
+- **Child-only sessions are not signed in to Firebase**, so Firestore rejects their writes. Their progress stays on the device in the ledger and syncs only when a parent/teacher is signed in on that device. Proper fix: child login through the server (firebase-admin custom token with `childId` claim) plus a rule allowing `request.auth.token.childId == childId` to update its own doc.
+- **`children_index` is world-readable and stores the child password in plain text.** The same server login would let that collection become private.
 
 ## Immediate production checklist
 

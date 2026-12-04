@@ -1,4 +1,4 @@
-import { doc, getDoc, setDoc, updateDoc, collection, getDocs } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, collection, getDocs, onSnapshot, increment, arrayUnion } from 'firebase/firestore';
 import { db, auth } from './firebase';
 import type { Story, Drawing, GameStat, PlanetProgress, MathPlanet, CountdownEvent, FamilyProfile, EnglishProgress, DailyLearningPath } from '../types';
 
@@ -80,7 +80,9 @@ const setLocalEnglishProgress = (childId: string, entries: EnglishProgress[]) =>
   }
 };
 
-const getTodayKey = () => new Date().toISOString().slice(0, 10);
+// Local calendar day, so "today" flips at the child's midnight rather than UTC's.
+const localKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const getTodayKey = () => localKey(new Date());
 
 const getLocalDailyPaths = (): Record<string, DailyLearningPath> => {
   try {
@@ -119,7 +121,7 @@ const setLocalLearningStreaks = (streaks: Record<string, { lastCompletedDate: st
 const getPreviousDateKey = () => {
   const d = new Date();
   d.setDate(d.getDate() - 1);
-  return d.toISOString().slice(0, 10);
+  return localKey(d);
 };
 
 // Strip sensitive fields before writing to localStorage
@@ -129,6 +131,124 @@ function stripSensitiveForStorage(profiles: FamilyProfile[]): object[] {
     return safe;
   });
 }
+
+// ─── Stats sync helpers ───
+export interface StatsDelta { xp?: number; coins?: number; badges?: string[] }
+type Ledger = { xp: number; coins: number; badges: string[] };
+
+const ledgerKey = (profileId: string) => `tiwaton_pending_stats_${profileId}`;
+const hasLedger = (profileId: string) => safeStorage.getItem(ledgerKey(profileId)) !== null;
+const getPending = (profileId: string): Ledger => {
+  try {
+    const parsed = JSON.parse(safeStorage.getItem(ledgerKey(profileId)) || 'null');
+    return { xp: parsed?.xp || 0, coins: parsed?.coins || 0, badges: parsed?.badges || [] };
+  } catch { return { xp: 0, coins: 0, badges: [] }; }
+};
+const setPending = (profileId: string, ledger: Ledger) =>
+  safeStorage.setItem(ledgerKey(profileId), JSON.stringify(ledger));
+const addPending = (profileId: string, delta: StatsDelta) => {
+  const ledger = getPending(profileId);
+  setPending(profileId, {
+    xp: ledger.xp + (delta.xp || 0),
+    coins: ledger.coins + (delta.coins || 0),
+    badges: [...new Set([...ledger.badges, ...(delta.badges || [])])],
+  });
+};
+const subtractPending = (profileId: string, sent: Ledger) => {
+  const ledger = getPending(profileId);
+  setPending(profileId, {
+    xp: ledger.xp - sent.xp,
+    coins: ledger.coins - sent.coins,
+    badges: ledger.badges.filter(b => !sent.badges.includes(b)),
+  });
+};
+
+const statsDocRef = (tenantId: string, profile: FamilyProfile) =>
+  doc(db, `tenants/${tenantId}/${profile.role !== 'STUDENT' ? 'members' : 'children'}/${profile.id}`);
+
+const maxBy = <T,>(a: T[] = [], b: T[] = [], key: (item: T) => string, pick: (x: T, y: T) => T) => {
+  const map = new Map<string, T>();
+  for (const item of a) map.set(key(item), item);
+  for (const item of b) {
+    const existing = map.get(key(item));
+    map.set(key(item), existing ? pick(existing, item) : item);
+  }
+  return [...map.values()];
+};
+
+/** Combine this device's progress with the cloud's: currency from the cloud plus unsent deltas, progress = furthest of the two. */
+function mergeStats(local: GameStat, remote: GameStat, pending: Ledger): GameStat {
+  const xp = (remote.xp || 0) + pending.xp;
+  return {
+    ...local,
+    ...remote,
+    xp,
+    coins: (remote.coins || 0) + pending.coins,
+    badges: [...new Set([...(remote.badges || []), ...pending.badges])],
+    level: Math.max(remote.level || 1, local.level || 1),
+    mathLevel: Math.max(remote.mathLevel || 1, local.mathLevel || 1),
+    wordQuestProgress: {
+      unlocked: true,
+      level: Math.max(remote.wordQuestProgress?.level || 1, local.wordQuestProgress?.level || 1),
+    },
+    quizProgress: maxBy(local.quizProgress, remote.quizProgress, q => q.category, (x, y) => ({
+      ...x, ...y,
+      level: Math.max(x.level || 1, y.level || 1),
+      unlocked: x.unlocked || y.unlocked,
+      bibleWorldLevel: Math.max(x.bibleWorldLevel || 0, y.bibleWorldLevel || 0),
+    })),
+    mathPlanetProgress: maxBy(local.mathPlanetProgress, remote.mathPlanetProgress, p => p.planet, (x, y) => ({
+      ...x, ...y,
+      unlocked: x.unlocked || y.unlocked,
+      stars: Math.max(x.stars || 0, y.stars || 0),
+      highScore: Math.max(x.highScore || 0, y.highScore || 0),
+      level: Math.max(x.level || 1, y.level || 1),
+    })),
+    explorer: {
+      owned: [...new Set([...(remote.explorer?.owned || []), ...(local.explorer?.owned || [])])],
+      equipped: { ...(remote.explorer?.equipped || {}), ...(local.explorer?.equipped || {}) },
+    },
+    journey: mergeJourney(local.journey, remote.journey),
+  };
+}
+
+function mergeJourney(a?: GameStat['journey'], b?: GameStat['journey']): GameStat['journey'] {
+  if (!a && !b) return undefined;
+  const x = a || {}, y = b || {};
+  const latestStreak = (x.streak?.lastDate || '') >= (y.streak?.lastDate || '') ? x.streak : y.streak;
+  return {
+    mountainStage: Math.max(x.mountainStage || 1, y.mountainStage || 1),
+    mountainCompleted: Boolean(x.mountainCompleted || y.mountainCompleted),
+    summitHighScore: Math.max(x.summitHighScore || 0, y.summitHighScore || 0),
+    streak: latestStreak,
+    quests: (x.quests?.date || '') >= (y.quests?.date || '')
+      ? { date: x.quests?.date || '', done: [...new Set([...(x.quests?.done || []), ...(x.quests?.date === y.quests?.date ? y.quests?.done || [] : [])])] }
+      : y.quests,
+  };
+}
+
+const flushOnce = async () => {
+  const tenantId = getTenantId();
+  const profile = StorageService.getCurrentProfile();
+  if (!tenantId || !profile) return;
+  const pending = getPending(profile.id);
+  if (!pending.xp && !pending.coins && pending.badges.length === 0) return;
+
+  const updates: Record<string, unknown> = {};
+  if (pending.xp) updates['gameStats.xp'] = increment(pending.xp);
+  if (pending.coins) updates['gameStats.coins'] = increment(pending.coins);
+  if (pending.badges.length) updates['gameStats.badges'] = arrayUnion(...pending.badges);
+  try {
+    await updateDoc(statsDocRef(tenantId, profile), updates);
+    subtractPending(profile.id, pending);
+  } catch {
+    // Not signed in on this device, offline, or no permission: keep it for later.
+  }
+};
+
+let flushInFlight: Promise<void> | null = null;
+let flushRequested = false;
+let warnedSaveFailure = false;
 
 // Helper to ensure auth/tenant context
 const getTenantId = () => {
@@ -407,19 +527,85 @@ export const StorageService = {
     return profile?.gameStats || getDefaultStats();
   },
 
-  saveGameStats: async (stats: GameStat) => {
+  /**
+   * Save stats locally, then to Firestore.
+   *
+   * XP, coins and badges only ever change through `delta` (see services/progress.ts).
+   * They are sent as increment()/arrayUnion(), so two devices earning at the same time
+   * both count. Unsent deltas wait in a local ledger and are retried, so offline play
+   * isn't lost. Everything else is written field by field.
+   */
+  saveGameStats: async (stats: GameStat, delta?: StatsDelta) => {
     const tenantId = getTenantId();
     const profile = StorageService.getCurrentProfile();
-    if (!tenantId || !profile) return;
+    if (!profile) return;
 
-    // Update local cache first
     profile.gameStats = stats;
     StorageService.setCachedProfiles([...cachedProfiles]);
+    if (delta) addPending(profile.id, delta);
+    if (!tenantId) return;
 
-    // Update Firestore
-    const collectionName = profile.role !== 'STUDENT' ? 'members' : 'children';
-    const docRef = doc(db, `tenants/${tenantId}/${collectionName}/${profile.id}`);
-    await updateDoc(docRef, { gameStats: stats });
+    const { xp: _xp, coins: _coins, badges: _badges, ...progress } = stats;
+    const updates: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(JSON.parse(JSON.stringify(progress)))) {
+      updates[`gameStats.${key}`] = value;
+    }
+    try {
+      await updateDoc(statsDocRef(tenantId, profile), updates);
+    } catch (error) {
+      if (!warnedSaveFailure) console.warn('Progress save to cloud failed; kept on this device', error);
+      warnedSaveFailure = true;
+    }
+    await StorageService.flushPendingStats();
+  },
+
+  /** Send any XP/coins/badges earned while offline or before a failed save. */
+  flushPendingStats: (): Promise<void> => {
+    // One flush at a time. Overlapping flushes would each send the same pending
+    // amount, double-counting it in the cloud.
+    if (flushInFlight) {
+      flushRequested = true;
+      return flushInFlight;
+    }
+    flushInFlight = (async () => {
+      do {
+        flushRequested = false;
+        await flushOnce();
+      } while (flushRequested);
+    })().finally(() => { flushInFlight = null; });
+    return flushInFlight;
+  },
+
+  /**
+   * Live progress for the current profile. Parent/teacher dashboards and other
+   * devices see XP and coins change as the child plays. Returns an unsubscribe.
+   */
+  subscribeToGameStats: (onChange: (stats: GameStat) => void): (() => void) => {
+    const tenantId = getTenantId();
+    const profile = StorageService.getCurrentProfile();
+    if (!tenantId || !profile) return () => {};
+
+    return onSnapshot(statsDocRef(tenantId, profile), snapshot => {
+      const remote = snapshot.data()?.gameStats as GameStat | undefined;
+      const current = StorageService.getCurrentProfile();
+      if (!remote || !current || current.id !== profile.id) return;
+
+      const local = current.gameStats || getDefaultStats();
+      if (!hasLedger(profile.id)) {
+        // First run of the synced version: progress that only ever lived on this
+        // device (e.g. a child signed in without a Firebase account) becomes pending.
+        addPending(profile.id, {
+          xp: Math.max(0, (local.xp || 0) - (remote.xp || 0)),
+          coins: Math.max(0, (local.coins || 0) - (remote.coins || 0)),
+          badges: (local.badges || []).filter(b => !(remote.badges || []).includes(b)),
+        });
+      }
+      const merged = mergeStats(local, remote, getPending(profile.id));
+      current.gameStats = merged;
+      StorageService.setCachedProfiles([...cachedProfiles]);
+      onChange(merged);
+      StorageService.flushPendingStats();
+    }, error => console.warn('Live progress unavailable', error));
   },
 
   trackUsage: async (profileId: string, view: string, seconds: number) => {

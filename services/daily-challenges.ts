@@ -2,6 +2,7 @@
 // Uses date-seed to generate the same challenges for everyone on the same day
 
 import { View } from '../types';
+import { StorageService } from './storage';
 
 export interface DailyChallenge {
   id: string;
@@ -24,6 +25,14 @@ function seededRng(seed: number) {
     t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
     return ((t ^ t >>> 14) >>> 0) / 4294967296;
   };
+}
+
+/** Local calendar day (YYYY-MM-DD), so quests reset at the player's midnight, not UTC's. */
+export function localDateKey(date?: Date): string {
+  const d = date || new Date();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mm}-${dd}`;
 }
 
 function dateSeed(date?: Date): number {
@@ -52,14 +61,14 @@ const CHALLENGE_POOL: Omit<DailyChallenge, 'id'>[] = [
   { title: { en: 'Studio Star', de: 'Studiostern' }, description: { en: 'Complete a drawing challenge in the Art Studio', de: 'Schließe eine Zeichenherausforderung im Kunststudio ab' }, icon: '⭐', targetView: View.DRAWING, xpReward: 120, coinReward: 25, trackingKey: 'dc_studio_star', category: 'drawing' },
   { title: { en: 'Color Master', de: 'Farbmeister' }, description: { en: 'Use at least 5 different colors in a single drawing', de: 'Verwende mindestens 5 verschiedene Farben in einer Zeichnung' }, icon: '🌈', targetView: View.DRAWING, xpReward: 80, coinReward: 15, trackingKey: 'dc_color_master', category: 'drawing' },
   { title: { en: 'Legend Painter', de: 'Legenden-Maler' }, description: { en: 'Complete a Legend-tier studio mission', de: 'Schließe eine Legenden-Studio-Mission ab' }, icon: '👑', targetView: View.DRAWING, xpReward: 200, coinReward: 40, trackingKey: 'dc_legend_painter', category: 'drawing' },
-  { title: { en: 'Animal Artist', de: 'Tier-Künstler' }, description: { en: 'Draw any animal prompt from the challenge bank', de: 'Zeichne eine Tier-Aufgabe aus der Herausforderungsbank' }, icon: '🦁', targetView: View.DRAWING, xpReward: 90, coinReward: 18, trackingKey: 'dc_animal_artist', category: 'drawing' },
-  { title: { en: 'Space Painter', de: 'Weltraum-Maler' }, description: { en: 'Draw a space-themed creative prompt', de: 'Zeichne eine Weltraum-Aufgabe' }, icon: '🚀', targetView: View.DRAWING, xpReward: 100, coinReward: 20, trackingKey: 'dc_space_painter', category: 'drawing' },
-  { title: { en: 'Bible Scene Artist', de: 'Bibelszenen-Künstler' }, description: { en: 'Draw a Bible scene from the prompt bank', de: 'Zeichne eine Bibelszene aus der Aufgabenbank' }, icon: '📖', targetView: View.DRAWING, xpReward: 120, coinReward: 25, trackingKey: 'dc_bible_artist', category: 'drawing' },
+  { title: { en: 'Brave Brush', de: 'Mutiger Pinsel' }, description: { en: 'Clear a Brave or Legend studio mission', de: 'Schließe eine Mutig- oder Legenden-Studiomission ab' }, icon: '🖌️', targetView: View.DRAWING, xpReward: 120, coinReward: 25, trackingKey: 'dc_brave_brush', category: 'drawing' },
+  { title: { en: 'Three-Star Artist', de: 'Drei-Sterne-Künstler' }, description: { en: 'Earn 3 stars on a studio mission', de: 'Verdiene 3 Sterne bei einer Studiomission' }, icon: '🌟', targetView: View.DRAWING, xpReward: 130, coinReward: 30, trackingKey: 'dc_three_star_artist', category: 'drawing' },
+  { title: { en: 'Gallery Builder', de: 'Galerie-Baumeister' }, description: { en: 'Save 2 drawings to your gallery today', de: 'Speichere heute 2 Zeichnungen in deiner Galerie' }, icon: '🖼️', targetView: View.DRAWING, xpReward: 90, coinReward: 18, trackingKey: 'dc_gallery_builder', category: 'drawing' },
 
   // Games challenges
   { title: { en: 'Word Warrior', de: 'Wortkrieger' }, description: { en: 'Complete a crossword puzzle in Games', de: 'Löse ein Kreuzworträtsel in Spiele' }, icon: '🧩', targetView: View.GAMES, xpReward: 100, coinReward: 20, trackingKey: 'dc_word_warrior', category: 'games' },
   { title: { en: 'Game Champion', de: 'Spielmeister' }, description: { en: 'Win any 2 games today', de: 'Gewinne heute 2 beliebige Spiele' }, icon: '🏆', targetView: View.GAMES, xpReward: 150, coinReward: 35, trackingKey: 'dc_game_champion', category: 'games' },
-  { title: { en: 'Arcade Hero', de: 'Arcade-Held' }, description: { en: 'Score at least 500 points in any arcade game', de: 'Erziele mindestens 500 Punkte in einem Arcade-Spiel' }, icon: '🕹️', targetView: View.GAMES, xpReward: 120, coinReward: 25, trackingKey: 'dc_arcade_hero', category: 'games' },
+  { title: { en: 'Arcade Hero', de: 'Arcade-Held' }, description: { en: 'Earn 500 XP today', de: 'Verdiene heute 500 XP' }, icon: '🕹️', targetView: View.GAMES, xpReward: 120, coinReward: 25, trackingKey: 'dc_arcade_hero', category: 'games' },
 
   // Stories challenges
   { title: { en: 'Story Seeker', de: 'Geschichtensucher' }, description: { en: 'Read or listen to a Bible story', de: 'Lies oder höre eine Bibelgeschichte' }, icon: '📖', targetView: View.STORIES, xpReward: 80, coinReward: 15, trackingKey: 'dc_story_seeker', category: 'stories' },
@@ -110,7 +119,7 @@ export function getTodayChallenges(count: number = 3, date?: Date): DailyChallen
     }
   }
 
-  const dateStr = (date || new Date()).toISOString().slice(0, 10);
+  const dateStr = localDateKey(date);
   return picked.map((ch, i) => ({
     ...ch,
     id: `${dateStr}-${i}`,
@@ -119,9 +128,11 @@ export function getTodayChallenges(count: number = 3, date?: Date): DailyChallen
 
 /** Check if a specific challenge was completed today */
 export function isChallengeCompleted(challengeId: string): boolean {
+  // Synced record first (quests done on another device count), then this device.
+  const synced = StorageService.getGameStats().journey?.quests;
+  if (synced?.date === localDateKey() && synced.done.includes(challengeId)) return true;
   try {
-    const key = `tiwaton_dc_${challengeId}`;
-    return localStorage.getItem(key) === 'done';
+    return localStorage.getItem(`tiwaton_dc_${challengeId}`) === 'done';
   } catch { return false; }
 }
 
@@ -131,24 +142,25 @@ export function completeChallenge(challengeId: string): void {
     const key = `tiwaton_dc_${challengeId}`;
     localStorage.setItem(key, 'done');
     // Store today's date so we can clear old ones
-    localStorage.setItem(`${key}_date`, new Date().toISOString().slice(0, 10));
+    localStorage.setItem(`${key}_date`, localDateKey());
   } catch { /* noop */ }
 }
 
 /** Clear yesterday's completions */
 export function clearStaleCompletions(): void {
   try {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDateKey();
+    const stale: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
       if (key?.startsWith('tiwaton_dc_') && key.endsWith('_date')) {
         if (localStorage.getItem(key) !== today) {
-          const baseKey = key.replace('_date', '');
-          localStorage.removeItem(baseKey);
-          localStorage.removeItem(key);
+          stale.push(key.replace(/_date$/, ''), key);
         }
       }
     }
+    // Remove after the loop: deleting while iterating shifts indexes and skips keys.
+    stale.forEach(key => localStorage.removeItem(key));
   } catch { /* noop */ }
 }
 

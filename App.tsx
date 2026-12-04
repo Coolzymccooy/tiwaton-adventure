@@ -3,6 +3,7 @@ import Layout from './components/Layout';
 import { View } from './types';
 import type { FamilyProfile } from './types';
 import { StorageService } from './services/storage';
+import { STATS_CHANGED_EVENT } from './services/progress';
 import { I18nProvider } from './i18n/I18nProvider';
 import { auth } from './services/firebase';
 import type { User } from 'firebase/auth';
@@ -156,6 +157,21 @@ const App: React.FC = () => {
     if (!profile) return;
     StorageService.setLastView(currentView);
   }, [profile, currentView]);
+
+  // Live progress: XP, coins and quests earned on another device show up here,
+  // and anything earned offline is sent when the connection returns.
+  useEffect(() => {
+    if (!profile?.id) return;
+    const unsubscribe = StorageService.subscribeToGameStats(() => {
+      window.dispatchEvent(new CustomEvent(STATS_CHANGED_EVENT));
+    });
+    const flush = () => { StorageService.flushPendingStats(); };
+    window.addEventListener('online', flush);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('online', flush);
+    };
+  }, [profile?.id]);
 
   const handleLogin = async (p: FamilyProfile) => {
     StorageService.setCurrentProfile(p.id);

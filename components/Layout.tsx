@@ -4,6 +4,7 @@ import { View } from '../types';
 import { StorageService } from '../services/storage';
 import { AudioService } from '../services/audio';
 import { useI18n } from '../i18n/I18nProvider';
+import RewardToast from './RewardToast';
 import canyonTrail from '../assets/canyon-trail.webp';
 import canyonTrailSmall from '../assets/canyon-trail-768.webp';
 
@@ -26,6 +27,8 @@ const destinations = [
 const Layout: React.FC<LayoutProps> = ({ currentView, onNavigate, children, name }) => {
   const { locale, setLocale, t } = useI18n();
   const [isTTS, setIsTTS] = useState(AudioService.isEnabled);
+
+  useEffect(() => { AudioService.setLocale(locale); }, [locale]);
   const mainRef = useRef<HTMLElement>(null);
   const isPublic = currentView === View.LANDING || currentView === View.LOGIN;
   const showNav = !isPublic && currentView !== View.DRAWING;
@@ -84,6 +87,8 @@ const Layout: React.FC<LayoutProps> = ({ currentView, onNavigate, children, name
           </div>
         ) : children}
       </main>
+
+      {!isPublic && <RewardToast />}
 
       {showNav && (
         <nav className="adventure-nav" aria-label={locale === 'de' ? 'Hauptnavigation' : 'Main navigation'}>

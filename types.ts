@@ -82,6 +82,19 @@ export interface GameStat {
     level: number;
     unlocked: boolean;
   };
+  /** Explorer kit bought with coins. `equipped` maps slot → item id. */
+  explorer?: {
+    owned: string[];
+    equipped: Record<string, string>;
+  };
+  /** Progress that used to live only in one browser; kept here so it follows the child. */
+  journey?: {
+    mountainStage?: number;
+    mountainCompleted?: boolean;
+    summitHighScore?: number;
+    streak?: { count: number; lastDate: string; freezes: number; best?: number };
+    quests?: { date: string; done: string[] };
+  };
 }
 
 export interface Drawing {

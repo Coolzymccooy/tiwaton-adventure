@@ -4,6 +4,7 @@ import { View, type Story } from '../types';
 import { StorageService } from '../services/storage';
 import { AudioService, Mood } from '../services/audio';
 import { AIService } from '../services/ai';
+import { grantRewards, trackEvent } from '../services/progress';
 import { useI18n } from '../i18n/I18nProvider';
 import { PaginatedItems } from '../components/PaginatedItems';
 import { InfoTip } from '../components/InfoTip';
@@ -205,10 +206,10 @@ const StoriesPage: React.FC<StoriesPageProps> = ({ onNavigate }) => {
 
     let intro = "";
     if (narratorMood === 'excited') intro = "Oh my goodness, you're going to love this! ";
-    if (narratorMood === 'sarcastic') intro = "Ugh, another story? Fine. Here we go. ";
+    if (narratorMood === 'sarcastic') intro = "Okay, okay, story time! Get comfy. ";
 
     // Use our enhanced AudioService with the selected mood
-    AudioService.speak(intro + text, narratorMood);
+    AudioService.speak(intro + text, narratorMood, 'narrator');
     setSpeakingStoryId(id);
 
     // Mark as read when played
@@ -216,7 +217,9 @@ const StoriesPage: React.FC<StoriesPageProps> = ({ onNavigate }) => {
   };
 
   const markAsRead = (id: string) => {
+    trackEvent({ type: 'story_read' });
     if (!readStoryIds.includes(id)) {
+      grantRewards({ xp: 20, coins: 5, source: 'New story read' });
       const newReads = [...readStoryIds, id];
       setReadStoryIds(newReads);
       localStorage.setItem('read_stories_ids', JSON.stringify(newReads));
@@ -309,9 +312,8 @@ const StoriesPage: React.FC<StoriesPageProps> = ({ onNavigate }) => {
     setNewTitle('');
     setNewContent('');
     loadUserStories();
-    const stats = StorageService.getGameStats();
-    stats.xp += 50;
-    StorageService.saveGameStats(stats);
+    grantRewards({ xp: 50, coins: 10, source: 'Story written' });
+    trackEvent({ type: 'story_created' });
     setComposer(null);
     setActiveTab('All');
     setNewestStoryId(story.id);
@@ -355,7 +357,7 @@ const StoriesPage: React.FC<StoriesPageProps> = ({ onNavigate }) => {
             <select value={narratorMood} onChange={event => setNarratorMood(event.target.value as Mood)}>
               <option value="neutral">Neutral</option>
               <option value="excited">Excited</option>
-              <option value="sarcastic">Sarcastic</option>
+              <option value="sarcastic">Silly</option>
             </select>
           </label>
         </div>
@@ -456,10 +458,9 @@ const StoriesPage: React.FC<StoriesPageProps> = ({ onNavigate }) => {
               // Quiz finished
               const finalScore = isCorrect ? quizScore + 1 : quizScore;
               setTimeout(() => {
-                const stats = StorageService.getGameStats();
                 const xpEarned = finalScore * 50;
-                stats.xp += xpEarned;
-                StorageService.saveGameStats(stats);
+                grantRewards({ xp: xpEarned, coins: finalScore * 5, silent: true });
+                trackEvent({ type: 'story_read' });
                 alert(`Quiz Complete! You got ${finalScore}/${currentQuizQuestions.length} correct. Earned ${xpEarned} XP!`);
                 setShowQuiz(false);
               }, 1000);

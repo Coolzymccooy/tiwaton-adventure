@@ -19,6 +19,8 @@ loadEnv(path.join(__dirname, ".env"));
 loadEnv(path.resolve(__dirname, "..", ".env"));
 
 const app = express();
+// Render sits behind a proxy; trust it so req.ip is the real client (used by the TTS rate limit).
+app.set("trust proxy", 1);
 
 // base64 images are big → increase limits
 app.use(express.json({ limit: "30mb" }));
@@ -48,9 +50,11 @@ app.get("/api/health", (_, res) => res.json({ ok: true }));
 const aiRouter = require("./routes/ai.routes.cjs");
 const syncRouter = require("./routes/sync.routes.cjs");
 const insightsRouter = require("./routes/insights.routes.cjs");
+const ttsRouter = require("./routes/tts.routes.cjs");
 app.use("/api/ai", aiRouter);
 app.use("/api/sync", syncRouter);
 app.use("/api/insights", insightsRouter);
+app.use("/api/tts", ttsRouter);
 
 // ---- global error handler ----
 app.use((err, req, res, next) => {
