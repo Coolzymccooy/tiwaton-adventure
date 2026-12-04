@@ -1,4 +1,7 @@
-import { doc, getDoc, setDoc, updateDoc, collection, getDocs, onSnapshot, increment, arrayUnion } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, collection, getDocs, onSnapshot, increment, arrayUnion, deleteField } from 'firebase/firestore';
+import { signInWithCustomToken } from 'firebase/auth';
+import { hashPin, verifyPin } from './pin-hash';
+import { apiUrl } from './api';
 import { db, auth } from './firebase';
 import type { Story, Drawing, GameStat, PlanetProgress, MathPlanet, CountdownEvent, FamilyProfile, EnglishProgress, DailyLearningPath } from '../types';
 
@@ -25,9 +28,29 @@ let cachedProfiles: FamilyProfile[] = JSON.parse(safeStorage.getItem(STORAGE_KEY
 type ChildIndexRecord = {
   tenantId: string;
   childId: string;
-  password: string;
+  /** Legacy plain-text PIN. Removed by the server on first sign-in and by the migration script. */
+  password?: string;
+  passwordHash?: string;
   profile?: FamilyProfile;
 };
+
+/**
+ * Write a child's sign-in record(s) to children_index with a hashed PIN.
+ * `password: deleteField()` removes any old plain-text PIN on the same document.
+ */
+async function writeChildIndex(tenantId: string, profile: FamilyProfile, pin: string) {
+  const record = {
+    tenantId,
+    childId: profile.id,
+    passwordHash: await hashPin(pin || '123'),
+    password: deleteField(),
+    // Firestore rejects undefined values (e.g. a child with no schoolId), so drop them.
+    profile: JSON.parse(JSON.stringify(buildIndexProfile(profile))),
+  };
+  const keys = [normalizeChildIndexKey(profile.name)];
+  if (profile.classId) keys.push(`${normalizeChildIndexKey(profile.name)}_${profile.classId.toLowerCase()}`);
+  await Promise.all(keys.map(key => setDoc(doc(db, `children_index/${key}`), record, { merge: true })));
+}
 
 const buildIndexProfile = (profile: FamilyProfile): FamilyProfile => ({
   id: profile.id,
@@ -38,7 +61,6 @@ const buildIndexProfile = (profile: FamilyProfile): FamilyProfile => ({
   avatar: profile.avatar,
   mode: profile.mode,
   age: profile.age,
-  password: profile.password,
   tenantId: profile.tenantId,
   guardianUids: profile.guardianUids ?? [],
   active: profile.active ?? true
@@ -55,7 +77,6 @@ const buildFallbackChildProfile = (name: string, data: ChildIndexRecord): Family
   avatar: '🧒',
   mode: 'KIDS',
   age: 8,
-  password: data.password || '123',
   tenantId: data.tenantId,
   guardianUids: [],
   active: true
@@ -308,29 +329,15 @@ export const StorageService = {
         ...childrenSnap.docs.map(d => d.data() as FamilyProfile)
       ];
 
-      // Auto-backfill old children into the new global login index
+      // Keep every child's sign-in record current (hashed PIN, no plain text).
+      // Only once per child per device (PIN hashing is deliberately slow).
       childrenSnap.docs.forEach(d => {
         const childData = d.data() as FamilyProfile;
-        try {
-          // Fire-and-forget indexing (won't throw or block the load)
-          const indexRef = doc(db, `children_index/${normalizeChildIndexKey(childData.name)}`);
-          const indexData = {
-            tenantId: uid,
-            childId: childData.id,
-            password: childData.password || '123',
-            profile: buildIndexProfile(childData)
-          };
-          setDoc(indexRef, indexData, { merge: true });      
-          // Fire-and-forget indexing (won't throw or block the load)
-          if (childData.classId) {
-            const scopedRef = doc(db, `children_index/${normalizeChildIndexKey(childData.name)}_${childData.classId.toLowerCase()}`);
-            setDoc(scopedRef, indexData, { merge: true });
-          }
-          const plainRef = doc(db, `children_index/${normalizeChildIndexKey(childData.name)}`);
-          setDoc(plainRef, indexData, { merge: true });
-        } catch (e) {
-          console.warn("Could not index child", childData.name, e);
-        }
+        const marker = `tiwaton_index_v2_${childData.id}_${normalizeChildIndexKey(childData.name)}_${childData.classId || ''}`;
+        if (safeStorage.getItem(marker)) return;
+        writeChildIndex(uid, childData, childData.password || '123')
+          .then(() => safeStorage.setItem(marker, '1'))
+          .catch(e => console.warn("Could not index child", childData.name, e));
       });
 
       StorageService.setCachedProfiles(loadedProfiles);
@@ -354,24 +361,7 @@ export const StorageService = {
     // Keep children_index in sync when student password or name changes
     if (updated.role === 'STUDENT' && updated.name) {
       try {
-        const indexKey = updated.classId
-          ? normalizeChildIndexKey(updated.name) + '_' + updated.classId.toLowerCase()
-          : normalizeChildIndexKey(updated.name);
-        const indexRef = doc(db, `children_index/${indexKey}`);
-        await setDoc(indexRef, {
-          tenantId,
-          childId: updated.id,
-          password: updated.password || '123',
-          profile: buildIndexProfile(updated)
-        }, { merge: true });
-        // Also update the plain-name key for backward compat
-        const plainRef = doc(db, `children_index/${normalizeChildIndexKey(updated.name)}`);
-        await setDoc(plainRef, {
-          tenantId,
-          childId: updated.id,
-          password: updated.password || '123',
-          profile: buildIndexProfile(updated)
-        }, { merge: true });
+        await writeChildIndex(tenantId, updated, updated.password || '123');
       } catch (e) {
         console.warn('Could not sync children_index on update', e);
       }
@@ -458,25 +448,9 @@ export const StorageService = {
     const docRef = doc(db, `tenants/${tenantId}/children/${childId}`);
     await setDoc(docRef, newProfile);
 
-    // Save lightweight index for global sign in
-    // Use classId-scoped key to prevent name collisions across tenants
+    // Save the sign-in record (hashed PIN) so the child can sign in on any device
     try {
-      const indexRef = doc(db, `children_index/${normalizeChildIndexKey(name)}`);
-        const indexData = {
-          tenantId,
-          childId,
-          password: password || '123',
-          profile: buildIndexProfile(newProfile)
-        };
-        await setDoc(indexRef, indexData, { merge: true });  
-      // Primary key: name + classId (unique per classroom)
-      if (classId) {
-        const scopedRef = doc(db, `children_index/${normalizeChildIndexKey(name)}_${classId.toLowerCase()}`);
-        await setDoc(scopedRef, indexData, { merge: true });
-      }
-      // Fallback key: plain name (for backward compat & families without classId)
-      const plainRef = doc(db, `children_index/${normalizeChildIndexKey(name)}`);
-      await setDoc(plainRef, indexData, { merge: true });
+      await writeChildIndex(tenantId, newProfile, password || '123');
     } catch (e) {
       console.warn("Could not save to children_index", e);
     }
@@ -486,38 +460,93 @@ export const StorageService = {
     return newProfile;
   },
 
+  /**
+   * Child sign-in with name + PIN, from any device.
+   *
+   * The server checks the PIN and returns a Firebase custom token, so the child is
+   * really signed in: their progress saves to the cloud and follows them. If the
+   * server isn't configured yet (503) or can't be reached, falls back to the old
+   * check against children_index, which only works while that collection is readable.
+   * Throws Error('rate_limited') after too many wrong tries.
+   */
   findChildGlobal: async (name: string, pin: string, classCode?: string): Promise<FamilyProfile | null> => {
+    let serverAnswered = false;
+    try {
+      const res = await fetch(apiUrl('/api/auth/child-login'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, pin, classCode }),
+      });
+      if (res.status === 401) return null;
+      if (res.status === 429) throw new Error('rate_limited');
+      if (res.ok) {
+        serverAnswered = true;
+        const { token, tenantId, profile } = await res.json() as { token: string; tenantId: string; profile: FamilyProfile };
+        await signInWithCustomToken(auth, token);
+        StorageService.setTenantContext(tenantId);
+        StorageService.setCachedProfiles([profile]);
+        StorageService.setCurrentProfile(profile.id);
+        return profile;
+      }
+    } catch (e) {
+      if (e instanceof Error && e.message === 'rate_limited') throw e;
+      if (serverAnswered) {
+        console.error('Child sign-in failed after server check', e);
+        return null;
+      }
+      console.warn('Child sign-in server unavailable; trying the legacy check', e);
+    }
+    return StorageService.findChildGlobalLegacy(name, pin, classCode);
+  },
+
+  /** Old browser-side check. Stops working once children_index is locked down in the rules. */
+  findChildGlobalLegacy: async (name: string, pin: string, classCode?: string): Promise<FamilyProfile | null> => {
     try {
       const normalizedName = normalizeChildIndexKey(name);
-      // Try classCode-scoped key first (more specific = fewer collisions)
       let indexSnap;
       if (classCode) {
-        const scopedRef = doc(db, `children_index/${normalizedName}_${classCode.trim().toLowerCase()}`);
-        indexSnap = await getDoc(scopedRef);
+        indexSnap = await getDoc(doc(db, `children_index/${normalizedName}_${classCode.trim().toLowerCase()}`));
       }
-      // Fall back to plain name key
       if (!indexSnap?.exists()) {
-        const indexRef = doc(db, `children_index/${normalizedName}`);
-        indexSnap = await getDoc(indexRef);
+        indexSnap = await getDoc(doc(db, `children_index/${normalizedName}`));
       }
       if (!indexSnap.exists()) return null;
 
       const data = indexSnap.data() as ChildIndexRecord;
-      if ((data.password || '').toLowerCase() !== pin.toLowerCase()) return null;
+      const ok = data.passwordHash
+        ? await verifyPin(pin, data.passwordHash)
+        : (data.password || '').toLowerCase() === pin.toLowerCase();
+      if (!ok) return null;
 
       const resolvedProfile = data.profile ?? buildFallbackChildProfile(name, data);
-
       StorageService.setTenantContext(data.tenantId);
       StorageService.setCachedProfiles([resolvedProfile]);
       StorageService.setCurrentProfile(resolvedProfile.id);
-
-      if (!data.profile) {
-        console.warn('Child index profile snapshot missing; using fallback profile for', normalizedName);
-      }
-
       return resolvedProfile;
     } catch (e) {
       console.error("Global child fetch error", e);
+      return null;
+    }
+  },
+
+  /** Restore a signed-in child's session (e.g. after a reload on a new device). */
+  restoreChildSession: async (tenantId: string, childId: string): Promise<FamilyProfile | null> => {
+    StorageService.setTenantContext(tenantId);
+    const cached = cachedProfiles.find(p => p.id === childId);
+    if (cached) {
+      StorageService.setCurrentProfile(childId);
+      return cached;
+    }
+    try {
+      const snap = await getDoc(doc(db, `tenants/${tenantId}/children/${childId}`));
+      if (!snap.exists()) return null;
+      const { password, pin, recoveryKey, ...profile } = snap.data() as FamilyProfile & { recoveryKey?: string };
+      const restored = { ...profile, id: childId } as FamilyProfile;
+      StorageService.setCachedProfiles([restored]);
+      StorageService.setCurrentProfile(childId);
+      return restored;
+    } catch (e) {
+      console.warn('Could not restore child session', e);
       return null;
     }
   },

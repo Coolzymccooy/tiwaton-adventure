@@ -57,23 +57,37 @@ service cloud.firestore {
       ));
     }
 
+    // A child signed in through the server (POST /api/auth/child-login) gets a
+    // token with their tenantId and childId. It only ever opens their own data.
+    function isChildSelf(tenantId, childId) {
+      return signedIn()
+        && request.auth.token.childLogin == true
+        && request.auth.token.tenantId == tenantId
+        && request.auth.token.childId == childId;
+    }
+
     // Default deny
     match /{document=**} {
       allow read, write: if false;
     }
 
     // ─── Global children index (cross-browser student login) ───
+    // Children sign in through the server, which reads this with Admin access.
+    // Browsers may only see and change their own family's records, and PINs
+    // must be stored hashed (passwordHash), never as plain text.
     match /children_index/{docId} {
-      // Anyone can read (students need this to log in from new devices)
-      allow read: if true;
+      allow read: if signedIn() && resource.data.tenantId == request.auth.uid;
 
-      // Only verified parents/teachers can write to the index
-      allow create, update: if verified()
-        && request.resource.data.tenantId is string
-        && request.auth.uid == request.resource.data.tenantId;
+      allow create: if verified()
+        && request.resource.data.tenantId == request.auth.uid
+        && !('password' in request.resource.data);
+      // Only the family that owns a record can change it (no taking over another child's name).
+      allow update: if verified()
+        && resource.data.tenantId == request.auth.uid
+        && request.resource.data.tenantId == request.auth.uid
+        && !('password' in request.resource.data);
       allow delete: if verified()
-        && resource.data.tenantId is string
-        && request.auth.uid == resource.data.tenantId;
+        && resource.data.tenantId == request.auth.uid;
     }
 
     // ─── Tenants root (optional metadata) ───
@@ -111,7 +125,11 @@ service cloud.firestore {
       allow list: if isTenantOwner(tenantId) || (signedIn() && isParentOrTeacher(tenantId));
     }
     match /tenants/{tenantId}/children/{childId} {
-      allow read: if canAccessChild(tenantId, childId);
+      allow read: if isChildSelf(tenantId, childId) || canAccessChild(tenantId, childId);
+
+      // A signed-in child may save their own progress, and nothing else on their profile.
+      allow update: if isChildSelf(tenantId, childId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['gameStats']);
 
       // Create child: verified parent/teacher only
       allow create: if isParentOrTeacher(tenantId)
@@ -128,15 +146,15 @@ service cloud.firestore {
 
     // ─── Child sub-collections (drawings, stories, game data) ───
     match /tenants/{tenantId}/children/{childId}/{subcol}/{docId} {
-      allow read: if canAccessChild(tenantId, childId);
+      allow read: if isChildSelf(tenantId, childId) || canAccessChild(tenantId, childId);
 
-      // Writes: verified user who can access the child
-      allow create: if canAccessChild(tenantId, childId)
+      // Writes: the child themselves, or a verified user who can access the child
+      allow create: if (isChildSelf(tenantId, childId) || canAccessChild(tenantId, childId))
         && request.resource.data.ownerChildId == childId
         && request.resource.data.createdByUid == request.auth.uid;
 
       // Updates: same access level
-      allow update: if canAccessChild(tenantId, childId);
+      allow update: if isChildSelf(tenantId, childId) || canAccessChild(tenantId, childId);
 
       // Deletes: parent/teacher only
       allow delete: if isParentOrTeacher(tenantId);

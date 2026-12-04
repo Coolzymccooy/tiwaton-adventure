@@ -63,6 +63,22 @@ const App: React.FC = () => {
   };
 
   const bootstrapAuthenticatedSession = async (user: User, eventId: number, mountedRef: { current: boolean }) => {
+    // Children sign in with a server-issued token carrying their tenant and child id.
+    const { claims } = await user.getIdTokenResult();
+    if (claims.childLogin && typeof claims.tenantId === 'string' && typeof claims.childId === 'string') {
+      const child = await StorageService.restoreChildSession(claims.tenantId, claims.childId);
+      if (!mountedRef.current || eventId !== authEventVersion.current) return;
+      if (child) {
+        setProfile(child);
+        setIsAdminMode(false);
+        setCurrentView(view => (view === View.LANDING || view === View.LOGIN) ? resolveView(StorageService.getLastView()) : view);
+      } else {
+        setProfile(null);
+        setCurrentView(View.LANDING);
+      }
+      return;
+    }
+
     const profiles = await StorageService.syncFromFirestore(user.uid);
     if (!mountedRef.current || eventId !== authEventVersion.current) return;
 

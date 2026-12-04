@@ -162,6 +162,8 @@ const Login: React.FC<LoginProps> = ({ onLogin, onBackToLanding, initialViewMode
                 userMsg = "Too many failed attempts. Please try again later.";
             } else if (err.code === 'permission-denied') {
                 userMsg = "Access denied. Your profile might still be setting up.";
+            } else if (err.message === 'rate_limited') {
+                userMsg = 'Too many wrong tries. Ask a grown-up, or try again in 15 minutes.';
             } else if (err.message === 'timeout') {
                 userMsg = 'Login is taking too long. Please try again.';
             }

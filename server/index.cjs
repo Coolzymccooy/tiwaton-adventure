@@ -51,10 +51,12 @@ const aiRouter = require("./routes/ai.routes.cjs");
 const syncRouter = require("./routes/sync.routes.cjs");
 const insightsRouter = require("./routes/insights.routes.cjs");
 const ttsRouter = require("./routes/tts.routes.cjs");
+const authRouter = require("./routes/auth.routes.cjs");
 app.use("/api/ai", aiRouter);
 app.use("/api/sync", syncRouter);
 app.use("/api/insights", insightsRouter);
 app.use("/api/tts", ttsRouter);
+app.use("/api/auth", authRouter);
 
 // ---- global error handler ----
 app.use((err, req, res, next) => {
