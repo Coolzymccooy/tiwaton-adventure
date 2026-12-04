@@ -183,6 +183,7 @@ const SpeedTrail: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     return {
       avatar: profile?.avatar || '🧒',
       hat: itemById(equipped.hat)?.icon,
+      hatId: equipped.hat,
       gear: itemById(equipped.gear)?.icon,
       companion: itemById(equipped.companion)?.icon,
       campFrom: camp.from,
