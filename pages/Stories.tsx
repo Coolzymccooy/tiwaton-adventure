@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { BookOpen, Volume2, Mic, Sparkles, ChevronDown, ChevronUp, StopCircle, X } from 'lucide-react';
+import { BookOpen, Volume2, Pencil, Palette, Sparkles, ChevronDown, ChevronUp, StopCircle, X } from 'lucide-react';
 import { View, type Story } from '../types';
 import { StorageService } from '../services/storage';
 import { AudioService, Mood } from '../services/audio';
 import { AIService } from '../services/ai';
 import { useI18n } from '../i18n/I18nProvider';
+import { PaginatedItems } from '../components/PaginatedItems';
+import { InfoTip } from '../components/InfoTip';
 
 interface StoriesPageProps {
   onNavigate?: (view: View) => void;
@@ -168,7 +170,8 @@ const StoriesPage: React.FC<StoriesPageProps> = ({ onNavigate }) => {
   const [newTitle, setNewTitle] = useState('');
   const [newContent, setNewContent] = useState('');
   const [speakingStoryId, setSpeakingStoryId] = useState<string | null>(null);
-  const [isLibraryOpen, setIsLibraryOpen] = useState(true);
+  const [composer, setComposer] = useState<'write' | 'generate' | null>(null);
+  const [newestStoryId, setNewestStoryId] = useState<string | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiTopic, setAiTopic] = useState('');
   const [narratorMood, setNarratorMood] = useState<Mood>('neutral');
@@ -245,8 +248,11 @@ const StoriesPage: React.FC<StoriesPageProps> = ({ onNavigate }) => {
         const userStories = await StorageService.getStories();
         setStories([...DEFAULT_STORIES, ...userStories]);
         setAiTopic('');
-        setIsLibraryOpen(true); // Open the library so they can see it
-        handleSpeak(result.content, newStory.id); // Auto-play the magic story!
+        setComposer(null);
+        setActiveTab('All');
+        setNewestStoryId(newStory.id);
+        setExpandedStoryId(newStory.id);
+        handleSpeak(result.content, newStory.id);
       }
     } catch (e) {
       console.error("AI Story Error:", e);
@@ -306,221 +312,130 @@ const StoriesPage: React.FC<StoriesPageProps> = ({ onNavigate }) => {
     const stats = StorageService.getGameStats();
     stats.xp += 50;
     StorageService.saveGameStats(stats);
-    setIsLibraryOpen(true);
-    // Auto-scroll or simple alert
+    setComposer(null);
+    setActiveTab('All');
+    setNewestStoryId(story.id);
+    setExpandedStoryId(story.id);
     alert(t('stories.savedAlert'));
   };
 
-  return (
-    <div className="flex flex-col gap-4 w-full max-w-7xl mx-auto px-2 sm:px-4">
-      {/* Create Story Section */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* AI Story Magic */}
-        <div className="bg-indigo-900/40 p-5 rounded-2xl border border-indigo-500/30 shadow-lg relative overflow-hidden group">
-          <div className="absolute top-0 right-0 p-3 opacity-20 group-hover:opacity-40 transition-opacity">
-            <Sparkles size={40} className="text-amber-300" />
-          </div>
-          <h3 className="font-display text-xl text-amber-300 mb-2 flex items-center gap-2">
-            <Sparkles size={20} /> AI Story Magic
-          </h3>
-          <p className="text-slate-300 text-xs mb-3">Tell me a topic, and I'll write a story for you!</p>
-          <div className="flex gap-2">
-            <input
-              value={aiTopic}
-              onChange={(e) => setAiTopic(e.target.value)}
-              disabled={aiLoading}
-              className="flex-1 bg-slate-900/80 border border-slate-600 rounded-lg p-2.5 text-sm focus:border-amber-500 outline-none"
-              placeholder="e.g. A brave cat in space"
-            />
-            <button
-              onClick={handleAiGenerate}
-              disabled={aiLoading || !aiTopic.trim()}
-              className="px-4 py-2 bg-amber-500 text-slate-900 font-bold rounded-lg text-sm hover:bg-amber-400 disabled:opacity-50 transition-all"
-            >
-              {aiLoading ? "Writing..." : "Go!"}
-            </button>
-          </div>
-        </div>
+  const visibleStories = stories.filter(story => {
+    if (activeTab === 'Read') return readStoryIds.includes(story.id);
+    if (activeTab === 'Unread') return story.id === speakingStoryId || !readStoryIds.includes(story.id);
+    return true;
+  });
+  const newestStoryIndex = visibleStories.findIndex(story => story.id === newestStoryId);
+  if (newestStoryIndex > 0) {
+    const [newestStory] = visibleStories.splice(newestStoryIndex, 1);
+    visibleStories.unshift(newestStory);
+  }
 
-        {/* Create Story Section */}
-        <div className="bg-slate-800/80 p-5 rounded-2xl border border-slate-700 shadow-md">
-          <h3 className="font-display text-xl text-pink-400 mb-2 flex items-center gap-2">
-            <Mic size={20} /> {t('stories.createTitle')}
-          </h3>
-          <div className="flex gap-2 mb-3">
-            <input
-              value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
-              className="flex-1 bg-slate-900 border border-slate-600 rounded-lg p-2 text-xs outline-none"
-              placeholder="Title..."
-            />
-            <button
-              onClick={handleSaveStory}
-              className="px-3 py-1 bg-pink-500 text-white text-xs font-bold rounded-lg hover:bg-pink-400"
-            >
-              Save
-            </button>
-          </div>
-          <textarea
-            value={newContent}
-            onChange={(e) => setNewContent(e.target.value)}
-            className="w-full h-12 bg-slate-900 border border-slate-600 rounded-lg p-2 text-xs outline-none resize-none"
-            placeholder="Once upon a time..."
-          />
+  const resetStoryPlayback = () => {
+    if (speakingStoryId) AudioService.cancel();
+    setSpeakingStoryId(null);
+    setExpandedStoryId(null);
+  };
+
+  return (
+    <div className="adventure-page story-page">
+      <h1 className="adventure-page-title">{t('stories.libraryTitle')}</h1>
+      <div className="story-toolbar">
+        <div className="story-actions">
+          <button type="button" className="adventure-button" aria-expanded={composer === 'write'}
+            onClick={() => setComposer(composer === 'write' ? null : 'write')}>
+            <Pencil size={16} aria-hidden="true" /> Write
+          </button>
+          <button type="button" className="adventure-button" aria-expanded={composer === 'generate'}
+            onClick={() => setComposer(composer === 'generate' ? null : 'generate')}>
+            <Sparkles size={16} aria-hidden="true" /> Generate
+          </button>
+          <label className="story-narrator">
+            <Volume2 size={16} aria-hidden="true" />
+            <span className="sr-only">Narrator mood</span>
+            <select value={narratorMood} onChange={event => setNarratorMood(event.target.value as Mood)}>
+              <option value="neutral">Neutral</option>
+              <option value="excited">Excited</option>
+              <option value="sarcastic">Sarcastic</option>
+            </select>
+          </label>
         </div>
       </div>
-
-      {/* Narrator Controls */}
-      <div className="flex flex-wrap items-center gap-4 bg-slate-800/50 p-3 rounded-xl border border-slate-700/50">
-        <span className="text-sm font-bold text-slate-400 flex items-center gap-2">
-          <Volume2 size={16} /> Narrator Mood:
-        </span>
-        <div className="flex gap-1">
-          {(['neutral', 'excited', 'sarcastic'] as const).map((m) => (
-            <button
-              key={m}
-              onClick={() => setNarratorMood(m)}
-              className={`px-3 py-1 rounded-md text-xs font-bold capitalize transition-all ${narratorMood === m ? 'bg-indigo-500 text-white' : 'bg-slate-700 text-slate-400 hover:bg-slate-600'}`}
-            >
-              {m}
+      {composer === 'generate' && (
+        <form className="story-composer" onSubmit={event => { event.preventDefault(); void handleAiGenerate(); }}>
+          <div className="story-compose-row">
+            <input className="play-input" value={aiTopic} onChange={event => setAiTopic(event.target.value)}
+              disabled={aiLoading} aria-label="Story topic" placeholder="Story topic" />
+            <button type="submit" className="adventure-button play-primary" disabled={aiLoading || !aiTopic.trim()}>
+              {aiLoading ? 'Writing…' : 'Generate story'}
+            </button>
+            <InfoTip label="story generation">Enter a topic for the generated story.</InfoTip>
+          </div>
+        </form>
+      )}
+      {composer === 'write' && (
+        <form className="story-composer" onSubmit={event => { event.preventDefault(); void handleSaveStory(); }}>
+          <div className="story-compose-row">
+            <input className="play-input" value={newTitle} onChange={event => setNewTitle(event.target.value)}
+              aria-label="Story title" placeholder="Title" required />
+            <button type="submit" className="adventure-button play-primary">Save story</button>
+          </div>
+          <textarea className="play-input" value={newContent} onChange={event => setNewContent(event.target.value)}
+            rows={3} aria-label="Story text" placeholder="Once upon a time…" required />
+        </form>
+      )}
+      <div className="story-library">
+        <div className="story-filters" role="group" aria-label="Story filter">
+          {(['All', 'Unread', 'Read'] as const).map(tab => (
+            <button key={tab} type="button" className="adventure-button" aria-pressed={activeTab === tab}
+              onClick={() => { if (tab !== activeTab) { resetStoryPlayback(); setActiveTab(tab); } }}>
+              {tab}
             </button>
           ))}
+          <span>{visibleStories.length} {visibleStories.length === 1 ? 'story' : 'stories'}</span>
         </div>
-      </div>
-
-      {/* Library Section (Collapsible) */}
-      <div className="space-y-3">
-        <button
-          onClick={() => setIsLibraryOpen(!isLibraryOpen)}
-          title={isLibraryOpen ? t('stories.libraryToggleCollapse') : t('stories.libraryToggleExpand')}
-          className="w-full flex justify-between items-center bg-slate-800 p-3 sm:p-4 rounded-xl border border-slate-700 hover:bg-slate-700 transition-colors"
-        >
-          <h3 className="font-display text-xl text-amber-400 flex items-center gap-2">
-            <BookOpen size={20} /> {t('stories.libraryTitle')} ({stories.length})
-          </h3>
-          {isLibraryOpen ? <ChevronUp /> : <ChevronDown />}
-        </button>
-
-        {isLibraryOpen && (
-          <div className="bg-slate-900/50 p-4 rounded-xl border border-slate-700/50">
-            {/* Tabs */}
-            <div className="flex gap-2 mb-4 overflow-x-auto custom-scrollbar pb-2">
-              {(['All', 'Unread', 'Read'] as const).map(tab => (
-                <button
-                  key={tab}
-                  onClick={() => setActiveTab(tab)}
-                  className={`px-4 py-1.5 rounded-full text-sm font-bold transition-all whitespace-nowrap ${activeTab === tab ? 'bg-amber-500 text-slate-900' : 'bg-slate-800 text-slate-400 hover:bg-slate-700'}`}
-                >
-                  {tab}
-                </button>
-              ))}
-            </div>
-
-            <div className="grid gap-3 max-h-[70vh] overflow-y-auto custom-scrollbar pr-2">
-              {stories.filter(s => {
-                if (activeTab === 'Read') return readStoryIds.includes(s.id);
-                if (activeTab === 'Unread') return !readStoryIds.includes(s.id);
-                return true;
-              }).map((story) => {
+        <PaginatedItems key={`${activeTab}-${newestStoryId ?? ''}`} items={visibleStories} pageSize={5}
+          label={t('stories.libraryTitle')} onPageChange={resetStoryPlayback}>
+          {page => (
+            <ul className="story-list">
+              {page.length === 0 && <li className="adventure-empty">No {activeTab === 'All' ? '' : activeTab.toLowerCase() + ' '}stories</li>}
+              {page.map(story => {
                 const isPlaying = speakingStoryId === story.id;
                 const isExpanded = expandedStoryId === story.id || isPlaying;
                 const isRead = readStoryIds.includes(story.id);
-
                 return (
-                  <div key={story.id} className={`bg-slate-800/80 border ${isPlaying ? 'border-amber-500 box-shadow-glow' : 'border-slate-700'} rounded-xl overflow-hidden transition-all duration-300`}>
-                    {/* Header (Always Visible) */}
-                    <div
-                      className="p-4 cursor-pointer hover:bg-slate-700/50 flex justify-between items-center"
-                      onClick={() => setExpandedStoryId(isExpanded ? null : story.id)}
-                    >
-                      <div className="flex flex-col gap-1 pr-4">
-                        <div className="flex items-center gap-2">
-                          <h4 className={`font-bold text-base ${isRead ? 'text-slate-400' : 'text-slate-100'}`}>{story.title}</h4>
-                          {isRead && <span className="bg-emerald-500/20 text-emerald-400 text-[10px] px-2 py-0.5 rounded-full uppercase font-black tracking-wider">READ</span>}
-                          {story.isUserCreated && <span className="text-[9px] bg-indigo-500/20 text-indigo-300 px-2 py-0.5 rounded-full uppercase font-black">{t('stories.familyMadeTag')}</span>}
-                        </div>
-                        {!isExpanded && (
-                          <p className="text-slate-500 text-xs line-clamp-1">{story.content.substring(0, 80)}...</p>
-                        )}
-                      </div>
-                      <div className="shrink-0 flex items-center gap-3">
-                        <div className={`p-2 rounded-full ${isExpanded ? 'bg-slate-700 text-white' : 'bg-slate-800 text-slate-400'}`}>
-                          {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Content Body (Collapsible) */}
+                  <li key={story.id}>
+                    <button type="button" className="story-row" aria-expanded={isExpanded} onClick={() => {
+                      if (isPlaying) { resetStoryPlayback(); return; }
+                      setExpandedStoryId(isExpanded ? null : story.id);
+                    }}>
+                      <BookOpen size={16} aria-hidden="true" />
+                      <strong>{story.title}</strong>
+                      {isRead && <small>Read</small>}
+                      {story.isUserCreated && <small>{t('stories.familyMadeTag')}</small>}
+                      {isExpanded ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+                    </button>
                     {isExpanded && (
-                      <div className="px-4 pb-4 border-t border-slate-700/50 pt-4 bg-slate-900/30">
-                        <p className="text-slate-300 text-sm whitespace-pre-wrap mb-4 leading-relaxed">
-                          {story.content}
-                        </p>
-
-                        {/* Action Buttons */}
-                        <div className="flex flex-wrap gap-2 items-center justify-between">
-                          <div className="flex flex-wrap gap-2">
-                            <button
-                              onClick={(e) => { e.stopPropagation(); handleSpeak(story.content, story.id); }}
-                              title={isPlaying ? t('stories.stopReading') : t('stories.readAloud')}
-                              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all ${isPlaying ? 'bg-red-500 text-white shadow-lg shadow-red-500/30' : 'bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500 border border-emerald-500/30 hover:text-white'}`}
-                            >
-                              {isPlaying ? <><StopCircle size={16} /> Stop</> : <><Volume2 size={16} /> Read Aloud</>}
-                            </button>
-                            <button
-                              onClick={(e) => { e.stopPropagation(); handleIllustrate(story); }}
-                              className="flex items-center gap-2 px-4 py-2 bg-indigo-500/20 text-indigo-300 rounded-lg text-sm font-bold hover:bg-indigo-500 hover:text-white transition-all border border-indigo-500/30"
-                            >
-                              🎨 Illustrate
-                            </button>
-                            <button
-                              onClick={(e) => { e.stopPropagation(); handleOpenQuiz(story); }}
-                              className="flex items-center gap-2 px-4 py-2 bg-amber-500/20 text-amber-300 rounded-lg text-sm font-bold hover:bg-amber-500 hover:text-slate-900 transition-all border border-amber-500/30"
-                            >
-                              🧠 Take Quiz
-                            </button>
-                          </div>
-
-                          {/* Destructive Actions (Right aligned) */}
-                          <div className="flex gap-2 justify-end mt-2 sm:mt-0 w-full sm:w-auto">
-                            {!isRead && (
-                              <button
-                                onClick={(e) => { e.stopPropagation(); markAsRead(story.id); }}
-                                className="px-3 py-1.5 text-xs font-bold text-slate-400 hover:text-white transition-colors"
-                              >
-                                Mark Read
-                              </button>
-                            )}
-                            {story.isUserCreated && (
-                              <button
-                                onClick={(e) => handleDeleteStory(e, story.id)}
-                                className="px-3 py-1.5 bg-red-500/10 text-red-400 rounded-lg text-xs font-bold hover:bg-red-500 hover:text-white transition-colors border border-red-500/20"
-                              >
-                                Delete
-                              </button>
-                            )}
-                          </div>
+                      <div className="story-reading">
+                        <div className="story-actions">
+                          <button type="button" className="adventure-button" onClick={() => handleSpeak(story.content, story.id)}>
+                            {isPlaying ? <><StopCircle size={16} aria-hidden="true" /> Stop</> : <><Volume2 size={16} aria-hidden="true" /> Read aloud</>}
+                          </button>
+                          <button type="button" className="adventure-button" onClick={() => handleIllustrate(story)}>
+                            <Palette size={16} aria-hidden="true" /> Illustrate
+                          </button>
+                          <button type="button" className="adventure-button" onClick={() => handleOpenQuiz(story)}>Quiz</button>
+                          {!isRead && <button type="button" className="adventure-button" onClick={() => markAsRead(story.id)}>Mark read</button>}
+                          {story.isUserCreated && <button type="button" className="adventure-button" onClick={event => handleDeleteStory(event, story.id)}>Delete</button>}
                         </div>
+                        <p>{story.content}</p>
                       </div>
                     )}
-                  </div>
+                  </li>
                 );
               })}
-
-              {/* Empty State */}
-              {stories.length > 0 && stories.filter(s => {
-                if (activeTab === 'Read') return readStoryIds.includes(s.id);
-                if (activeTab === 'Unread') return !readStoryIds.includes(s.id);
-                return true;
-              }).length === 0 && (
-                  <div className="text-center py-10 bg-slate-800/30 rounded-xl border border-dashed border-slate-700">
-                    <BookOpen size={40} className="mx-auto text-slate-600 mb-3" />
-                    <p className="text-slate-400 font-bold">No {activeTab.toLowerCase()} stories found.</p>
-                  </div>
-                )}
-            </div>
-          </div>
-        )}
+            </ul>
+          )}
+        </PaginatedItems>
       </div>
       {showQuiz && (
         <StoryQuizOverlay

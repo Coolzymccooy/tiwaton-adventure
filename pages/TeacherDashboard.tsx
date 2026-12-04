@@ -1,11 +1,14 @@
 
+import { DashboardGallery, DashboardMetric, DashboardRoster } from '../components/DashboardLists';
+import { PaginatedItems } from '../components/PaginatedItems';
+import { InfoTip } from '../components/InfoTip';
 import React, { useState, useEffect, useMemo } from 'react';
 import { StorageService } from '../services/storage';
 import { getInsightsSummary, InsightSummary } from '../services/insights';
 import { FamilyProfile, Drawing, EnglishProgress, DailyLearningPath } from '../types';
 import { computeDashboardAnalytics, computeProfileAnalytics, type DashboardAnalytics, type ProfileAnalytics } from '../services/analytics-engine';
 import {
-  Users, Activity, Star, Trash2, MessageSquare,
+  Users, Activity, Star, Coins, MessageSquare,
   ChevronRight, ArrowLeft, BarChart3, Clock,
   TrendingUp, Eye, Sparkles, Heart, LayoutDashboard,
   Palette, Edit2, Key, Save, BookOpen, Languages,
@@ -23,16 +26,16 @@ interface TeacherDashboardProps {
 
 const SkillRadar: React.FC<{ skills: ProfileAnalytics['skills']; size?: number }> = ({ skills, size = 160 }) => {
   const categories = [
-    { key: 'math', label: 'Math', color: '#818cf8', icon: '🔢' },
-    { key: 'art', label: 'Art', color: '#f472b6', icon: '🎨' },
-    { key: 'quiz', label: 'Quiz', color: '#34d399', icon: '📚' },
-    { key: 'reading', label: 'Read', color: '#fbbf24', icon: '📖' },
-    { key: 'games', label: 'Games', color: '#fb923c', icon: '🎮' },
+    { key: 'math', label: 'Math', icon: '🔢' },
+    { key: 'art', label: 'Art', icon: '🎨' },
+    { key: 'quiz', label: 'Quiz', icon: '📚' },
+    { key: 'reading', label: 'Read', icon: '📖' },
+    { key: 'games', label: 'Games', icon: '🎮' },
   ] as const;
 
   const cx = size / 2;
   const cy = size / 2;
-  const r = size * 0.38;
+  const r = size * 0.31;
 
   const getPoint = (index: number, value: number) => {
     const angle = (Math.PI * 2 * index) / 5 - Math.PI / 2;
@@ -54,9 +57,9 @@ const SkillRadar: React.FC<{ skills: ProfileAnalytics['skills']; size?: number }
         const pt = getPoint(i, 100);
         return <line key={i} x1={cx} y1={cy} x2={pt.x} y2={pt.y} stroke="rgba(255,255,255,0.08)" strokeWidth="1" />;
       })}
-      <polygon points={polygon} fill="rgba(99,102,241,0.2)" stroke="rgba(129,140,248,0.8)" strokeWidth="2" />
+      <polygon points={polygon} fill="rgb(var(--amber-400) / .17)" stroke="var(--sun)" strokeWidth="2" />
       {points.map((p, i) => (
-        <circle key={i} cx={p.x} cy={p.y} r="4" fill={categories[i].color} stroke="white" strokeWidth="1.5" />
+        <circle key={i} cx={p.x} cy={p.y} r="4" fill="var(--sun)" stroke="var(--dark-ground)" strokeWidth="1.5" />
       ))}
       {categories.map((c, i) => {
         const pt = getPoint(i, 125);
@@ -87,20 +90,7 @@ const ProgressBar: React.FC<{ value: number; max: number; color: string; label?:
   );
 };
 
-const KPICard: React.FC<{
-  icon: React.ReactNode; label: string; value: string | number;
-  subtext?: string; gradient: string;
-}> = ({ icon, label, value, subtext, gradient }) => (
-  <div className={`relative overflow-hidden rounded-2xl border border-white/5 p-5 bg-gradient-to-br ${gradient} shadow-xl group hover:scale-[1.02] transition-all`}>
-    <div className="absolute -top-6 -right-6 opacity-10 scale-150">{icon}</div>
-    <div className="relative z-10">
-      <div className="mb-3 opacity-80">{icon}</div>
-      <p className="text-[10px] text-white/60 font-black uppercase tracking-widest mb-1">{label}</p>
-      <p className="text-2xl font-black text-white leading-none">{value}</p>
-      {subtext && <p className="text-[10px] text-white/40 mt-1">{subtext}</p>}
-    </div>
-  </div>
-);
+
 
 const LeaderRow: React.FC<{ rank: number; name: string; avatar: string; score: string | number; highlight?: boolean }> = ({ rank, name, avatar, score, highlight }) => (
   <div className={`flex items-center gap-3 p-3 rounded-xl transition-all ${highlight ? 'bg-indigo-500/10 border border-indigo-500/20' : 'bg-white/[0.03] border border-white/5'}`}>
@@ -144,43 +134,47 @@ const ClassHeatmap: React.FC<{ profiles: ProfileAnalytics[] }> = ({ profiles }) 
   };
 
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-xs">
-        <thead>
-          <tr>
-            <th className="text-left text-[10px] text-slate-500 font-black uppercase tracking-wider p-2">Student</th>
-            {subjects.map(s => (
-              <th key={s} className="text-center text-[10px] text-slate-500 font-black uppercase tracking-wider p-2">{subjectLabels[s]}</th>
-            ))}
-            <th className="text-center text-[10px] text-slate-500 font-black uppercase tracking-wider p-2">Avg</th>
-          </tr>
-        </thead>
-        <tbody>
-          {profiles.map(p => {
-            const avg = Math.round((p.skills.math + p.skills.art + p.skills.quiz + p.skills.reading + p.skills.games) / 5);
-            return (
-              <tr key={p.id} className="border-t border-white/5">
-                <td className="p-2 font-bold text-white flex items-center gap-2">
-                  <span>{p.avatar}</span> {p.name}
-                </td>
+    <PaginatedItems items={profiles} pageSize={8} label="Class skill breakdown">
+      {page => (
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead>
+              <tr>
+                <th className="text-left text-[10px] text-slate-500 font-black uppercase tracking-wider p-1">Student</th>
                 {subjects.map(s => (
-                  <td key={s} className="p-2 text-center">
-                    <span className={`inline-block px-3 py-1 rounded-lg font-black text-white ${getColor(p.skills[s])}`}>
-                      {p.skills[s]}
-                    </span>
-                  </td>
+                  <th key={s} className="text-center text-[10px] text-slate-500 font-black uppercase tracking-wider p-1">{subjectLabels[s]}</th>
                 ))}
-                <td className="p-2 text-center">
-                  <span className={`inline-block px-3 py-1 rounded-lg font-black text-white ${getColor(avg)}`}>
-                    {avg}
-                  </span>
-                </td>
+                <th className="text-center text-[10px] text-slate-500 font-black uppercase tracking-wider p-1">Avg</th>
               </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+            </thead>
+            <tbody>
+              {page.map(p => {
+                const avg = Math.round((p.skills.math + p.skills.art + p.skills.quiz + p.skills.reading + p.skills.games) / 5);
+                return (
+                  <tr key={p.id} className="border-t border-white/5">
+                    <td className="p-1 font-bold text-white">
+                      <span className="inline-flex items-center gap-1"><span aria-hidden="true">{p.avatar}</span> {p.name}</span>
+                    </td>
+                    {subjects.map(s => (
+                      <td key={s} className="p-2 text-center">
+                        <span className={`inline-block px-1.5 py-1 rounded-md font-black text-white ${getColor(p.skills[s])}`}>
+                          {p.skills[s]}
+                        </span>
+                      </td>
+                    ))}
+                    <td className="p-2 text-center">
+                      <span className={`inline-block px-1.5 py-1 rounded-md font-black text-white ${getColor(avg)}`}>
+                        {avg}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </PaginatedItems>
   );
 };
 
@@ -361,178 +355,36 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBack }) => {
   };
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6 animate-fade-in pb-32 px-4">
+    <div className="adventure-page adventure-dashboard">
 
-      {/* ─── Hero Header ─── */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-gradient-to-br from-slate-900/80 to-teal-900/30 p-6 sm:p-8 rounded-[2.5rem] border border-teal-500/10 backdrop-blur-xl shadow-2xl">
-        <div>
-          <h2 className="text-3xl sm:text-4xl font-display text-transparent bg-clip-text bg-gradient-to-r from-teal-300 via-emerald-300 to-cyan-300 font-black">
-            Classroom Command Center
-          </h2>
-          <p className="text-slate-400 font-bold uppercase tracking-widest text-xs flex items-center gap-2 mt-1">
-            <GraduationCap size={14} className="text-teal-400" /> Real-Time Classroom Analytics
-          </p>
-        </div>
-        <button onClick={onBack}
-          className="px-6 py-3 bg-teal-600 hover:bg-teal-500 rounded-2xl text-white font-black flex items-center gap-2 transition-all shadow-xl active:scale-95 text-sm">
-          <ArrowLeft size={16} /> BACK TO HUB
+      <div className="adventure-page-heading">
+        <button type="button" className="adventure-icon" onClick={onBack} aria-label="Back to hub">
+          <ArrowLeft size={20} aria-hidden="true" />
         </button>
+        <h1 className="adventure-page-title">Classroom dashboard</h1>
       </div>
 
       {/* ─── Top KPI Grid ─── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <KPICard icon={<Zap size={22} className="text-teal-300" />} label="Class Total XP" value={dashboard.totalXP.toLocaleString()} subtext={`Avg Level ${dashboard.averageLevel}`} gradient="from-teal-900/60 to-teal-950/80" />
-        <KPICard icon={<Coins size={22} className="text-amber-300" />} label="Coins Earned" value={dashboard.totalCoins.toLocaleString()} subtext={`${dashboard.totalBadges} badges unlocked`} gradient="from-amber-900/40 to-amber-950/60" />
-        <KPICard icon={<Users size={22} className="text-emerald-300" />} label="Enrolled Students" value={dashboard.activeMembers} subtext={`Top: Lv.${dashboard.highestLevel}`} gradient="from-emerald-900/40 to-emerald-950/60" />
-        <KPICard icon={<Palette size={22} className="text-pink-300" />} label="Class Creations" value={dashboard.totalDrawings} subtext="Saved artworks" gradient="from-pink-900/40 to-pink-950/60" />
-      </div>
-
-      {/* ─── Daily Quests ─── */}
-      {(() => {
-        const todayChallenges = getTodayChallenges(3);
-        const completed = getTodayCompletionCount();
-        return (
-          <div className="bg-gradient-to-r from-amber-900/30 to-orange-900/30 border border-amber-500/20 rounded-2xl p-5 shadow-xl">
-            <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 bg-amber-600/20 rounded-xl"><Flame className="text-amber-400" size={20} /></div>
-                <div>
-                  <h4 className="text-lg font-black text-white italic tracking-tighter uppercase">Today's Class Quests</h4>
-                  <p className="text-[9px] text-amber-400/70 font-black uppercase tracking-widest">{completed}/{todayChallenges.length} completed by students</p>
-                </div>
-              </div>
-              {completed === todayChallenges.length && <CheckCircle2 size={22} className="text-emerald-400" />}
-            </div>
-            <div className="grid sm:grid-cols-3 gap-3">
-              {todayChallenges.map(ch => {
-                const done = isChallengeCompleted(ch.id);
-                return (
-                  <div key={ch.id} className={`flex items-center gap-3 p-3 rounded-xl border ${done ? 'bg-emerald-900/20 border-emerald-500/20' : 'bg-slate-900/40 border-white/5'}`}>
-                    <span className="text-2xl">{ch.icon}</span>
-                    <div className="min-w-0">
-                      <p className={`text-xs font-black uppercase tracking-tight ${done ? 'text-emerald-400 line-through' : 'text-white'}`}>{ch.title.en}</p>
-                      <p className="text-[10px] text-slate-500 truncate">{ch.description.en}</p>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        );
-      })()}
-
-      {/* ─── Class Skill Heatmap & Insights ─── */}
-      <div className="grid lg:grid-cols-3 gap-4">
-        {/* Heatmap */}
-        <div className="lg:col-span-2 bg-slate-900/60 border border-white/5 rounded-2xl p-6 shadow-xl">
-          <div className="flex items-center justify-between mb-4">
-            <h4 className="text-[10px] text-slate-400 font-black uppercase tracking-[0.3em] flex items-center gap-2">
-              <Target size={14} className="text-teal-400" /> Student Performance Heatmap
-            </h4>
-          </div>
-          {studentProfiles.length === 0 ? (
-            <p className="text-sm text-slate-500 italic py-6 text-center">Add students to see performance data</p>
-          ) : (
-            <ClassHeatmap profiles={studentProfiles} />
-          )}
-        </div>
-
-        {/* Strength/Weakness + Leaderboard */}
-        <div className="space-y-4">
-          <div className="bg-slate-900/60 border border-white/5 rounded-2xl p-5 shadow-xl">
-            <h4 className="text-[10px] text-slate-400 font-black uppercase tracking-[0.3em] mb-4">Class Focus Areas</h4>
-            <StrengthWeakness profiles={studentProfiles} />
-          </div>
-
-          <div className="bg-slate-900/60 border border-white/5 rounded-2xl p-5 shadow-xl">
-            <h4 className="text-[10px] text-slate-400 font-black uppercase tracking-[0.3em] mb-4 flex items-center gap-2">
-              <Trophy size={14} className="text-amber-400" /> Class Leaderboard
-            </h4>
-            {dashboard.topByXP.length === 0 ? (
-              <p className="text-sm text-slate-500 italic py-4 text-center">No XP yet</p>
-            ) : (
-              <div className="space-y-2">
-                {dashboard.topByXP.slice(0, 5).map((p, i) => (
-                  <LeaderRow key={p.name} rank={i + 1} name={p.name} avatar={p.avatar} score={`${p.xp} XP`} highlight={i === 0} />
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* ─── Class Skill Breakdown Bars ─── */}
-      <div className="bg-slate-900/60 border border-white/5 rounded-2xl p-6 shadow-xl">
-        <h4 className="text-[10px] text-slate-400 font-black uppercase tracking-[0.3em] mb-5">Class Average Skill Breakdown</h4>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-4">
-          <CategoryBar emoji="🔢" label="Math" value={dashboard.avgSkills.math} color="bg-indigo-500" />
-          <CategoryBar emoji="🎨" label="Art" value={dashboard.avgSkills.art} color="bg-pink-500" />
-          <CategoryBar emoji="📚" label="Quiz" value={dashboard.avgSkills.quiz} color="bg-emerald-500" />
-          <CategoryBar emoji="📖" label="Reading" value={dashboard.avgSkills.reading} color="bg-amber-500" />
-          <CategoryBar emoji="🎮" label="Games" value={dashboard.avgSkills.games} color="bg-orange-500" />
-        </div>
-      </div>
-
-      {/* ─── Technical Insights (Collapsible) ─── */}
-      <div className="bg-slate-900/40 border border-white/5 rounded-2xl overflow-hidden">
-        <button onClick={() => setShowTech(!showTech)}
-          className="w-full flex items-center justify-between p-5 hover:bg-white/[0.02] transition-colors">
-          <div className="flex items-center gap-3">
-            <BarChart3 size={18} className="text-teal-400" />
-            <span className="text-xs font-black text-slate-400 uppercase tracking-widest">Technical Telemetry</span>
-            {insights && <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full font-bold">LIVE</span>}
-          </div>
-          {showTech ? <ChevronUp size={16} className="text-slate-500" /> : <ChevronDown size={16} className="text-slate-500" />}
-        </button>
-        {showTech && (
-          <div className="px-5 pb-5 space-y-4 animate-fade-in">
-            <div className="grid gap-3 md:grid-cols-3">
-              <div className="bg-slate-950/50 border border-white/5 rounded-xl p-4">
-                <p className="text-[10px] text-slate-500 font-bold uppercase mb-1">Events Logged</p>
-                <p className="text-2xl font-black text-white">{insightsLoading ? '...' : insights?.totalEvents ?? '—'}</p>
-              </div>
-              <div className="bg-slate-950/50 border border-white/5 rounded-xl p-4">
-                <p className="text-[10px] text-slate-500 font-bold uppercase mb-1">Avg Duration</p>
-                <p className="text-2xl font-black text-white">{insightsLoading ? '...' : insights?.averageDuration ? `${insights.averageDuration}s` : '—'}</p>
-              </div>
-              <div className="bg-slate-950/50 border border-white/5 rounded-xl p-4">
-                <p className="text-[10px] text-slate-500 font-bold uppercase mb-1">Errors</p>
-                <p className="text-2xl font-black text-white">{insightsLoading ? '...' : insights?.failureCount ?? 0}</p>
-              </div>
-            </div>
-            {topViews.length > 0 && (
-              <div className="space-y-2">
-                <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Top Flows</p>
-                {topViews.map(([view, meta]) => (
-                  <div key={view} className="flex items-center justify-between p-3 bg-white/[0.03] rounded-xl border border-white/5 text-sm">
-                    <span className="text-slate-300 font-bold uppercase text-xs tracking-wide">{formatViewLabel(view)}</span>
-                    <div className="flex items-center gap-4 text-xs">
-                      <span className="text-teal-300 font-bold">{meta.count} visits</span>
-                      <span className="text-slate-500">{meta.avgDuration}s</span>
-                      {meta.failures > 0 && <span className="text-rose-400">{meta.failures} err</span>}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
+      <div className="dashboard-metrics">
+        <DashboardMetric icon={<Zap size={22} className="text-teal-300" />} label="Class Total XP" value={dashboard.totalXP.toLocaleString()} subtext={`Avg Level ${dashboard.averageLevel}`} />
+        <DashboardMetric icon={<Coins size={22} className="text-amber-300" />} label="Coins Earned" value={dashboard.totalCoins.toLocaleString()} subtext={`${dashboard.totalBadges} badges unlocked`} />
+        <DashboardMetric icon={<Users size={22} className="text-emerald-300" />} label="Enrolled Students" value={dashboard.activeMembers} subtext={`Top: Lv.${dashboard.highestLevel}`} />
+        <DashboardMetric icon={<Palette size={22} className="text-pink-300" />} label="Class Creations" value={dashboard.totalDrawings} />
       </div>
 
       {/* ─── Student Roster & Detail ─── */}
-      <div className="grid lg:grid-cols-12 gap-6">
+      <div className="dashboard-roster-layout grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
         {/* Sidebar */}
         <div className="lg:col-span-4 space-y-3">
           <div className="flex items-center justify-between px-2">
-            <h3 className="text-slate-500 font-black uppercase tracking-widest text-[10px]">Classroom Roster</h3>
             <button onClick={() => setShowAddStudent(!showAddStudent)}
-              className="flex items-center gap-1 px-3 py-1.5 bg-teal-600 hover:bg-teal-500 text-white rounded-full text-[10px] font-black uppercase tracking-widest transition-colors shadow-lg">
-              <UserPlus size={12} /> Add Student
+              className="adventure-button">
+              <UserPlus size={16} aria-hidden="true" /> Add student
             </button>
           </div>
 
           {showAddStudent && (
-            <div className="bg-slate-900 border border-teal-500/30 rounded-2xl p-5 space-y-3 shadow-xl animate-fade-in">
+            <div className="bg-slate-900 border border-teal-500/30 rounded-xl p-3 space-y-3 animate-fade-in">
               <h4 className="text-sm font-black text-white">New Student</h4>
               <input value={newStudentName} onChange={e => setNewStudentName(e.target.value)} placeholder="Student Name"
                 className="w-full bg-slate-800 rounded-xl p-3 text-white outline-none focus:border-teal-500 border border-slate-700 text-sm" />
@@ -549,50 +401,29 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBack }) => {
             </div>
           )}
 
-          {profiles.map(p => (
-            <div key={p.id}
-              onClick={() => { setSelectedChildId(p.id); setIsEditing(false); }}
-              className={`p-4 rounded-2xl border-2 cursor-pointer transition-all flex items-center justify-between group ${
-                selectedChildId === p.id ? 'bg-teal-600 border-teal-400 shadow-xl scale-[1.02]' : 'bg-slate-900 border-slate-800 hover:border-slate-600'}`}>
-              <div className="flex items-center gap-3">
-                <span className="text-4xl group-hover:scale-110 transition-transform">{p.avatar}</span>
-                <div>
-                  <p className={`font-black text-lg uppercase tracking-tighter ${selectedChildId === p.id ? 'text-white' : 'text-slate-300'}`}>
-                    {p.name}
-                  </p>
-                  <p className={`text-[10px] font-bold ${selectedChildId === p.id ? 'text-teal-200' : 'text-slate-500'}`}>
-                    {p.role === 'TEACHER' ? 'TEACHER (YOU)' : `Lv.${p.gameStats?.level || 1} • Age ${p.age}`}
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <button onClick={(e) => { e.stopPropagation(); deleteChild(p.id); }}
-                  className="p-2 text-slate-500 hover:text-red-400 transition-colors"><Trash2 size={14} /></button>
-                <ChevronRight size={16} className={selectedChildId === p.id ? 'text-white' : 'text-slate-700'} />
-              </div>
-            </div>
-          ))}
+          <DashboardRoster label="Classroom roster" profiles={profiles} selectedId={selectedChildId}
+            onSelect={id => { setSelectedChildId(id); setIsEditing(false); }} onRemove={deleteChild} />
         </div>
 
         {/* Detail Panel */}
-        <div className="lg:col-span-8 space-y-6">
+        <div className="lg:col-span-8 space-y-3">
           {!selectedProfile || !selectedAnalytics ? (
-            <div className="h-full flex items-center justify-center bg-slate-900/30 rounded-2xl border-2 border-dashed border-slate-800 p-16 text-center text-slate-500 italic">
-              Select a student to view their analytics
+            <div className="dashboard-panel dashboard-empty-detail">
+              Select a student
             </div>
           ) : (
-            <div className="animate-fade-in space-y-6">
+            <div className="space-y-3">
 
               {/* Profile Header + Skill Radar */}
-              <div className="bg-slate-900 p-6 rounded-2xl border border-teal-500/20 shadow-xl">
-                <div className="flex flex-col sm:flex-row items-center gap-6">
-                  <SkillRadar skills={selectedAnalytics.skills} size={180} />
-                  <div className="flex-1 text-center sm:text-left">
+              <div className="bg-slate-900 p-3 rounded-xl border border-teal-500/20">
+                <div className="dashboard-profile-details">
+                  <SkillRadar skills={selectedAnalytics.skills} size={126} />
+                  <div>
                     <h3 className="text-2xl font-black text-white">{selectedAnalytics.name}</h3>
                     <p className="text-sm text-slate-400 mt-1">
                       {selectedAnalytics.role === 'TEACHER' ? 'Teacher' : `Level ${selectedAnalytics.level} Student`}
                     </p>
-                    <div className="flex flex-wrap gap-2 mt-3 justify-center sm:justify-start">
+                    <div className="flex flex-wrap gap-1 mt-2">
                       <span className="px-3 py-1 bg-teal-500/20 text-teal-300 rounded-full text-xs font-bold">{selectedAnalytics.xp} XP</span>
                       <span className="px-3 py-1 bg-amber-500/20 text-amber-300 rounded-full text-xs font-bold">{selectedAnalytics.coins} Coins</span>
                       <span className="px-3 py-1 bg-pink-500/20 text-pink-300 rounded-full text-xs font-bold">{selectedAnalytics.badges.length} Badges</span>
@@ -604,8 +435,8 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBack }) => {
               {/* Subject Progress Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* Math Card */}
-                <div className="bg-slate-900/80 p-5 rounded-2xl border border-white/5">
-                  <div className="flex items-center gap-2 mb-4">
+                <div className="bg-slate-900/80 p-3 rounded-xl border border-white/5">
+                  <div className="flex items-center gap-2 mb-2">
                     <Brain size={18} className="text-indigo-400" />
                     <h4 className="text-sm font-black text-white uppercase tracking-tight">Mathematics</h4>
                   </div>
@@ -626,8 +457,8 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBack }) => {
                 </div>
 
                 {/* Quiz Card */}
-                <div className="bg-slate-900/80 p-5 rounded-2xl border border-white/5">
-                  <div className="flex items-center gap-2 mb-4">
+                <div className="bg-slate-900/80 p-3 rounded-xl border border-white/5">
+                  <div className="flex items-center gap-2 mb-2">
                     <BookOpen size={18} className="text-emerald-400" />
                     <h4 className="text-sm font-black text-white uppercase tracking-tight">Bible Quest</h4>
                   </div>
@@ -647,8 +478,8 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBack }) => {
                 </div>
 
                 {/* Art Card */}
-                <div className="bg-slate-900/80 p-5 rounded-2xl border border-white/5">
-                  <div className="flex items-center gap-2 mb-4">
+                <div className="bg-slate-900/80 p-3 rounded-xl border border-white/5">
+                  <div className="flex items-center gap-2 mb-2">
                     <PenTool size={18} className="text-pink-400" />
                     <h4 className="text-sm font-black text-white uppercase tracking-tight">Art Studio</h4>
                   </div>
@@ -669,8 +500,8 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBack }) => {
                 </div>
 
                 {/* Games & Words Card */}
-                <div className="bg-slate-900/80 p-5 rounded-2xl border border-white/5">
-                  <div className="flex items-center gap-2 mb-4">
+                <div className="bg-slate-900/80 p-3 rounded-xl border border-white/5">
+                  <div className="flex items-center gap-2 mb-2">
                     <Gamepad2 size={18} className="text-amber-400" />
                     <h4 className="text-sm font-black text-white uppercase tracking-tight">Games & Words</h4>
                   </div>
@@ -690,8 +521,8 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBack }) => {
               </div>
 
               {/* Security Settings */}
-              <div className="bg-slate-900 p-6 rounded-2xl border border-white/5 shadow-xl">
-                <div className="flex justify-between items-center mb-4">
+              <div className="bg-slate-900 p-3 rounded-xl border border-white/5">
+                <div className="flex justify-between items-center mb-2">
                   <h4 className="text-sm font-black text-white uppercase tracking-tight flex items-center gap-2">
                     <Key size={16} className="text-teal-400" /> Security Settings
                   </h4>
@@ -747,29 +578,28 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBack }) => {
 
               {/* Activity Cards */}
               <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                <StatCard icon={<Clock className="text-emerald-400" />} label="Session Time" value={`${Math.round(((Object.values(childUsage) as any[]).reduce((sum: number, val: any): number => sum + (Number(val) || 0), 0) as number) / 60)}m`} color="emerald" />
-                <StatCard icon={<TrendingUp className="text-indigo-400" />} label="Preferred Hub" value={Object.keys(childUsage).sort((a, b) => childUsage[b] - childUsage[a])[0] || 'Exploring'} color="indigo" />
-                <StatCard icon={<Star className="text-amber-400" />} label="Tournament Badges" value="3 Earned" color="amber" />
+                <DashboardMetric icon={<Clock className="text-emerald-400" />} label="Session Time" value={`${Math.round(((Object.values(childUsage)).reduce<number>((sum, value) => sum + (Number(value) || 0), 0)) / 60)}m`} />
+                <DashboardMetric icon={<TrendingUp className="text-indigo-400" />} label="Preferred Hub" value={Object.keys(childUsage).sort((a, b) => childUsage[b] - childUsage[a])[0] || 'Exploring'} />
+                <DashboardMetric icon={<Star className="text-amber-400" />} label="Badges earned" value={selectedAnalytics.badges.length} />
               </div>
 
-              <div className="bg-slate-900/70 border border-white/5 rounded-[2.5rem] p-6 sm:p-8 shadow-2xl">
-                <div className="flex items-center justify-between gap-4 mb-5">
+              <div className="bg-slate-900/70 border border-white/5 rounded-xl p-3">
+                <div className="flex items-center justify-between gap-4 mb-2">
                   <div>
-                    <p className="text-[10px] text-sky-400 font-black uppercase tracking-[0.25em]">English Progress</p>
-                    <h4 className="text-2xl font-black text-white italic">Reading & Vocabulary Coach</h4>
+                    <h4 className="text-2xl font-black text-white italic">Reading and vocabulary</h4>
                   </div>
                   <BookOpen className="text-sky-300" size={32} />
                 </div>
                 <div className="grid sm:grid-cols-3 gap-3">
-                  <div className="bg-slate-950 p-4 rounded-2xl border border-white/5">
+                  <div className="bg-slate-950 p-4 rounded-xl border border-white/5">
                     <p className="text-[10px] text-slate-500 font-bold uppercase mb-1">Missions</p>
                     <p className="text-3xl text-white font-black">{englishProgress.length}</p>
                   </div>
-                  <div className="bg-slate-950 p-4 rounded-2xl border border-white/5">
+                  <div className="bg-slate-950 p-4 rounded-xl border border-white/5">
                     <p className="text-[10px] text-slate-500 font-bold uppercase mb-1">Accuracy</p>
                     <p className="text-3xl text-emerald-300 font-black">{englishAverage}%</p>
                   </div>
-                  <div className="bg-slate-950 p-4 rounded-2xl border border-white/5">
+                  <div className="bg-slate-950 p-4 rounded-xl border border-white/5">
                     <p className="text-[10px] text-slate-500 font-bold uppercase mb-1">Latest</p>
                     <p className="text-sm text-white font-black uppercase">{latestEnglish?.mode || 'Not started'}</p>
                   </div>
@@ -780,16 +610,16 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBack }) => {
                       <Languages size={12} /> {word}
                     </span>
                   )) : (
-                    <p className="text-slate-500 text-sm">No English missions completed yet.</p>
+                    <p className="text-slate-500 text-sm">No completed English missions</p>
                   )}
                 </div>
               </div>
 
-              <div className="bg-slate-900/70 border border-white/5 rounded-[2.5rem] p-6 sm:p-8 shadow-2xl">
-                <div className="flex items-center justify-between gap-4 mb-5">
+              <div className="bg-slate-900/70 border border-white/5 rounded-xl p-3">
+                <div className="flex items-center justify-between gap-4 mb-2">
                   <div>
                     <p className="text-[10px] text-indigo-300 font-black uppercase tracking-[0.25em]">Daily Learning Path</p>
-                    <h4 className="text-2xl font-black text-white italic">Student Personalized Plan</h4>
+                    <h4 className="text-2xl font-black text-white italic">Today’s learning path</h4>
                   </div>
                   <Sparkles className="text-indigo-300" size={32} />
                 </div>
@@ -802,7 +632,7 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBack }) => {
                     </div>
                     <div className="grid sm:grid-cols-2 gap-2">
                       {dailyPath.tasks.map(task => (
-                        <div key={task.id} className="bg-slate-950 p-3 rounded-2xl border border-white/5">
+                        <div key={task.id} className="bg-slate-950 p-3 rounded-xl border border-white/5">
                           <p className="text-white font-black text-sm">{task.completed ? '✅ ' : '⬜ '}{task.title}</p>
                           <p className="text-[10px] text-slate-500 font-bold mt-1">{task.skill} • {task.estimatedMinutes} min</p>
                         </div>
@@ -810,44 +640,25 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBack }) => {
                     </div>
                   </div>
                 ) : (
-                  <p className="text-slate-500 text-sm">No daily path has been opened by this student yet today.</p>
+                  <p className="text-slate-500 text-sm">No daily path yet</p>
                 )}
               </div>
 
-              {/* Gallery Snapshots */}
-              <div className="space-y-6">
-                <div className="flex justify-between items-end px-4">
-                  <h4 className="text-slate-500 font-black uppercase tracking-widest text-[10px]">{selectedProfile.role === 'TEACHER' ? 'Recent Class Creations' : 'Recent Creations'}</h4>
-                  <span className="text-indigo-400 font-bold text-xs">{childDrawings.length} Saved Works</span>
-                </div>
-                <div className="grid grid-cols-3 gap-6">
-                  {childDrawings.slice(0, 3).map(drawing => (
-                    <div key={drawing.id} className="group relative aspect-square bg-white rounded-3xl overflow-hidden border-2 border-slate-800 hover:border-indigo-500 transition-all shadow-xl">
-                      <img src={drawing.dataUrl} className="w-full h-full object-contain" alt="creation" />
-                      <div className="absolute inset-0 bg-slate-950/80 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center p-4 text-center transition-all backdrop-blur-sm">
-                        <Eye size={24} className="text-white mb-2" />
-                        <p className="text-[10px] text-white font-bold uppercase">{new Date(drawing.timestamp).toLocaleDateString()}</p>
-                      </div>
-                    </div>
-                  ))}
-                  {childDrawings.length === 0 && (
-                    <div className="col-span-full py-12 text-center text-slate-600 bg-slate-900/30 rounded-3xl border-2 border-dashed border-slate-800 italic">
-                      No masterpieces to show yet.
-                    </div>
-                  )}
-                </div>
-              </div>
+              <DashboardGallery key={selectedProfile.id}
+                title={selectedProfile.role === 'TEACHER' ? 'Class creations' : 'Recent creations'} drawings={childDrawings} />
 
               {/* Quick Logic Handout UI */}
               {/* Student Login Handout */}
               {selectedProfile.role !== 'TEACHER' && (
-                <div className="bg-sky-900/20 border border-sky-500/20 rounded-2xl p-6 flex flex-col sm:flex-row items-center gap-5">
+                <div className="bg-sky-900/20 border border-sky-500/20 rounded-xl p-3 flex flex-col sm:flex-row items-center gap-3">
                   <div className="w-16 h-16 shrink-0 bg-sky-500/10 rounded-full flex items-center justify-center">
                     <MessageSquare size={28} className="text-sky-400" />
                   </div>
                   <div className="flex-1 text-center sm:text-left">
-                    <h4 className="text-lg font-black text-white">Student Login Handout</h4>
-                    <p className="text-xs text-slate-400 mt-1">Share these credentials so the student can log in via the School portal.</p>
+                    <div className="flex items-center gap-2">
+                      <h4 className="text-lg font-black text-white">Student login handout</h4>
+                      <InfoTip label="student login">Share these details with the student so they can sign in.</InfoTip>
+                    </div>
                     <div className="mt-3 flex flex-wrap gap-2 text-xs font-mono select-all p-3 bg-black/40 rounded-xl border border-white/5 items-center">
                       <span className="text-slate-500">Name:</span> <span className="text-sky-300 font-black">{selectedProfile.name}</span>
                       <span className="text-slate-700 px-1">|</span>
@@ -859,33 +670,143 @@ const TeacherDashboard: React.FC<TeacherDashboardProps> = ({ onBack }) => {
                 </div>
               )}
 
-              {/* Gallery */}
-              {(() => {
-                const childDrawings = drawings.filter(d => d.author === selectedProfile.name);
-                return childDrawings.length > 0 ? (
-                  <div>
-                    <div className="flex justify-between items-end px-2 mb-3">
-                      <h4 className="text-[10px] text-slate-500 font-black uppercase tracking-widest">Recent Creations</h4>
-                      <span className="text-teal-400 font-bold text-xs">{childDrawings.length} Works</span>
-                    </div>
-                    <div className="grid grid-cols-3 gap-4">
-                      {childDrawings.slice(0, 3).map(d => (
-                        <div key={d.id} className="group relative aspect-square bg-white rounded-2xl overflow-hidden border border-slate-800 hover:border-teal-500 transition-all shadow-lg">
-                          <img src={d.dataUrl} className="w-full h-full object-contain" alt="creation" />
-                          <div className="absolute inset-0 bg-slate-950/80 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center transition-all backdrop-blur-sm">
-                            <Eye size={20} className="text-white mb-1" />
-                            <p className="text-[10px] text-white font-bold">{new Date(d.timestamp).toLocaleDateString()}</p>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ) : null;
-              })()}
             </div>
           )}
         </div>
       </div>
+
+      {/* ─── Daily Quests ─── */}
+      {(() => {
+        const todayChallenges = getTodayChallenges(3);
+        const completed = getTodayCompletionCount();
+        return (
+          <div className="dashboard-panel">
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 bg-amber-600/20 rounded-xl"><Flame className="text-amber-400" size={20} /></div>
+                <div>
+                  <h4 className="text-lg font-black text-white italic tracking-tighter uppercase">Today's Class Quests</h4>
+                  <p className="text-[9px] text-amber-400/70 font-black uppercase tracking-widest">{completed}/{todayChallenges.length} completed by students</p>
+                </div>
+              </div>
+              {completed === todayChallenges.length && <CheckCircle2 size={22} className="text-emerald-400" />}
+            </div>
+            <div className="grid sm:grid-cols-3 gap-3">
+              {todayChallenges.map(ch => {
+                const done = isChallengeCompleted(ch.id);
+                return (
+                  <div key={ch.id} className={`flex items-center gap-3 p-3 rounded-xl border ${done ? 'bg-emerald-900/20 border-emerald-500/20' : 'bg-slate-900/40 border-white/5'}`}>
+                    <span className="text-2xl">{ch.icon}</span>
+                    <div className="min-w-0">
+                      <p className={`text-xs font-black uppercase tracking-tight ${done ? 'text-emerald-400 line-through' : 'text-white'}`}>{ch.title.en}</p>
+                      <p className="text-[10px] text-slate-500 truncate">{ch.description.en}</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* ─── Class Skill Heatmap & Insights ─── */}
+      <div className="grid lg:grid-cols-3 gap-4">
+        {/* Heatmap */}
+        <div className="min-w-0 lg:col-span-2 bg-slate-900/60 border border-white/5 rounded-xl p-3">
+          <div className="flex items-center justify-between mb-2">
+            <h4 className="text-[10px] text-slate-400 font-black uppercase tracking-[0.3em] flex items-center gap-2">
+              <Target size={14} className="text-teal-400" /> Student Performance Heatmap
+            </h4>
+          </div>
+          {studentProfiles.length === 0 ? (
+            <p className="text-sm text-slate-500 italic py-6 text-center">Add students to see performance data</p>
+          ) : (
+            <ClassHeatmap profiles={studentProfiles} />
+          )}
+        </div>
+
+        {/* Strength/Weakness + Leaderboard */}
+        <div className="space-y-4">
+          <div className="bg-slate-900/60 border border-white/5 rounded-xl p-3">
+            <h4 className="text-[10px] text-slate-400 font-black uppercase tracking-[0.3em] mb-2">Class Focus Areas</h4>
+            <StrengthWeakness profiles={studentProfiles} />
+          </div>
+
+          <div className="bg-slate-900/60 border border-white/5 rounded-xl p-3">
+            <h4 className="text-[10px] text-slate-400 font-black uppercase tracking-[0.3em] mb-2 flex items-center gap-2">
+              <Trophy size={14} className="text-amber-400" /> Class Leaderboard
+            </h4>
+            {dashboard.topByXP.length === 0 ? (
+              <p className="text-sm text-slate-500 italic py-4 text-center">No XP yet</p>
+            ) : (
+              <div className="space-y-2">
+                {dashboard.topByXP.slice(0, 5).map((p, i) => (
+                  <LeaderRow key={p.name} rank={i + 1} name={p.name} avatar={p.avatar} score={`${p.xp} XP`} highlight={i === 0} />
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* ─── Class Skill Breakdown Bars ─── */}
+      <div className="bg-slate-900/60 border border-white/5 rounded-xl p-3">
+        <h4 className="text-[10px] text-slate-400 font-black uppercase tracking-[0.3em] mb-2">Class Average Skill Breakdown</h4>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          <CategoryBar emoji="🔢" label="Math" value={dashboard.avgSkills.math} color="bg-indigo-500" />
+          <CategoryBar emoji="🎨" label="Art" value={dashboard.avgSkills.art} color="bg-pink-500" />
+          <CategoryBar emoji="📚" label="Quiz" value={dashboard.avgSkills.quiz} color="bg-emerald-500" />
+          <CategoryBar emoji="📖" label="Reading" value={dashboard.avgSkills.reading} color="bg-amber-500" />
+          <CategoryBar emoji="🎮" label="Games" value={dashboard.avgSkills.games} color="bg-orange-500" />
+        </div>
+      </div>
+
+      {/* ─── Technical Insights (Collapsible) ─── */}
+      <div className="bg-slate-900/40 border border-white/5 rounded-xl overflow-hidden">
+        <button onClick={() => setShowTech(!showTech)}
+          className="w-full flex items-center justify-between p-3 hover:bg-white/[0.02] transition-colors">
+          <div className="flex items-center gap-3">
+            <BarChart3 size={18} className="text-teal-400" />
+            <span className="text-xs font-black text-slate-400 uppercase tracking-widest">Technical Telemetry</span>
+            {insights && <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full font-bold">LIVE</span>}
+          </div>
+          {showTech ? <ChevronUp size={16} className="text-slate-500" /> : <ChevronDown size={16} className="text-slate-500" />}
+        </button>
+        {showTech && (
+          <div className="px-3 pb-3 space-y-4 animate-fade-in">
+            <div className="grid gap-3 md:grid-cols-3">
+              <div className="bg-slate-950/50 border border-white/5 rounded-xl p-4">
+                <p className="text-[10px] text-slate-500 font-bold uppercase mb-1">Events Logged</p>
+                <p className="text-2xl font-black text-white">{insightsLoading ? '...' : insights?.totalEvents ?? '—'}</p>
+              </div>
+              <div className="bg-slate-950/50 border border-white/5 rounded-xl p-4">
+                <p className="text-[10px] text-slate-500 font-bold uppercase mb-1">Avg Duration</p>
+                <p className="text-2xl font-black text-white">{insightsLoading ? '...' : insights?.averageDuration ? `${insights.averageDuration}s` : '—'}</p>
+              </div>
+              <div className="bg-slate-950/50 border border-white/5 rounded-xl p-4">
+                <p className="text-[10px] text-slate-500 font-bold uppercase mb-1">Errors</p>
+                <p className="text-2xl font-black text-white">{insightsLoading ? '...' : insights?.failureCount ?? 0}</p>
+              </div>
+            </div>
+            {topViews.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Top Flows</p>
+                {topViews.map(([view, meta]) => (
+                  <div key={view} className="flex items-center justify-between p-3 bg-white/[0.03] rounded-xl border border-white/5 text-sm">
+                    <span className="text-slate-300 font-bold uppercase text-xs tracking-wide">{formatViewLabel(view)}</span>
+                    <div className="flex items-center gap-4 text-xs">
+                      <span className="text-teal-300 font-bold">{meta.count} visits</span>
+                      <span className="text-slate-500">{meta.avgDuration}s</span>
+                      {meta.failures > 0 && <span className="text-rose-400">{meta.failures} err</span>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
     </div>
   );
 };

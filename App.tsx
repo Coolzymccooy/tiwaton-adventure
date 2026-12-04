@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Layout from './components/Layout';
 import { View } from './types';
 import type { FamilyProfile } from './types';
@@ -123,7 +123,7 @@ const App: React.FC = () => {
           StorageService.clearSession();
           setProfile(null);
           setIsAdminMode(false);
-          setCurrentView(View.LANDING);
+          setCurrentView(view => view === View.LOGIN ? view : View.LANDING);
         }
         setSessionReady(true);
         return;
@@ -195,23 +195,11 @@ const App: React.FC = () => {
     setCurrentView(View.LOGIN);
   };
 
-  // Detect mobile/low-power devices to disable heavy animations
-  const isMobileLikeDevice = useMemo(() => {
-    if (typeof window === 'undefined') return false;
-    const width = window.innerWidth || document.documentElement.clientWidth || 0;
-    const coarsePointer = window.matchMedia?.('(pointer: coarse)').matches ?? false;
-    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-    const ua = navigator.userAgent || '';
-    const mobileUA = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
-    return width <= 1024 || coarsePointer || reducedMotion || mobileUA;
-  }, []);
-
   const renderView = () => {
     if (currentView === View.LANDING) {
       return <Landing
         onAction={handleLandingAction}
         activeProfile={profile}
-        disableHeavyEffects={isMobileLikeDevice}
         sessionReady={sessionReady}
       />;
     }
@@ -221,18 +209,16 @@ const App: React.FC = () => {
         onLogin={handleLogin}
         initialViewMode={loginInitialView}
         onBackToLanding={() => setCurrentView(View.LANDING)}
-        compactMode={isMobileLikeDevice}
       />;
     }
 
-    if (!profile) return <Login onLogin={handleLogin} initialViewMode={loginInitialView} onBackToLanding={() => setCurrentView(View.LANDING)} compactMode={isMobileLikeDevice} />;
+    if (!profile) return <Login onLogin={handleLogin} initialViewMode={loginInitialView} onBackToLanding={() => setCurrentView(View.LANDING)} />;
 
     switch (currentView) {
       case View.HOME:
         return <Home
           onNavigate={setCurrentView}
           profile={profile}
-          setProfile={setProfile}
           onLogout={handleLogout}
           isAdminMode={isAdminMode}
           setIsAdminMode={setIsAdminMode}
@@ -246,7 +232,7 @@ const App: React.FC = () => {
       case View.DRAWING:
         return <DrawingPage onNavigate={setCurrentView} />;
       case View.ACTIVITIES:
-        return <ActivitiesPage onNavigate={setCurrentView} />;
+        return <ActivitiesPage />;
       case View.GAMES:
         return <GamesPage />;
       case View.COUNTDOWN:
@@ -255,7 +241,6 @@ const App: React.FC = () => {
         return <Home
           onNavigate={setCurrentView}
           profile={profile}
-          setProfile={setProfile}
           onLogout={handleLogout}
           isAdminMode={isAdminMode}
           setIsAdminMode={setIsAdminMode}
@@ -269,7 +254,6 @@ const App: React.FC = () => {
         currentView={currentView}
         onNavigate={setCurrentView}
         name={profile?.name || ''}
-        onLogout={handleLogout}
       >
         {renderView()}
       </Layout>

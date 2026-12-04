@@ -1,21 +1,22 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Calendar, Clock, Plus, Trash2, Mail, Bell, Sparkles, Star, ChevronDown, ChevronUp, Rocket } from 'lucide-react';
+import { Calendar, Clock, Plus, Trash2, Mail, Bell, Sparkles, Star, ChevronDown, ChevronUp, Rocket, Cake, Gift, Plane, BookOpen, Church, Trophy, Users } from 'lucide-react';
 import { StorageService } from '../services/storage';
 import type { CountdownEvent, EventCategory } from '../types';
 import { useI18n } from '../i18n/I18nProvider';
+import { PaginatedItems } from '../components/PaginatedItems';
 
 // ─── Category Config ───
 
-const CATEGORY_CONFIG: Record<EventCategory, { emoji: string; gradient: string; border: string; bg: string }> = {
-  birthday: { emoji: '🎂', gradient: 'from-pink-500 to-rose-500', border: 'border-pink-500', bg: 'bg-pink-500/10' },
-  holiday: { emoji: '🎄', gradient: 'from-emerald-500 to-green-500', border: 'border-emerald-500', bg: 'bg-emerald-500/10' },
-  trip: { emoji: '✈️', gradient: 'from-sky-500 to-cyan-500', border: 'border-sky-500', bg: 'bg-sky-500/10' },
-  school: { emoji: '📚', gradient: 'from-amber-500 to-yellow-500', border: 'border-amber-500', bg: 'bg-amber-500/10' },
-  church: { emoji: '⛪', gradient: 'from-violet-500 to-purple-500', border: 'border-violet-500', bg: 'bg-violet-500/10' },
-  sports: { emoji: '⚽', gradient: 'from-orange-500 to-red-500', border: 'border-orange-500', bg: 'bg-orange-500/10' },
-  family: { emoji: '👨‍👩‍👧‍👦', gradient: 'from-teal-500 to-emerald-500', border: 'border-teal-500', bg: 'bg-teal-500/10' },
-  custom: { emoji: '🌟', gradient: 'from-indigo-500 to-blue-500', border: 'border-indigo-500', bg: 'bg-indigo-500/10' },
-};
+const CATEGORY_CONFIG = {
+  birthday: { emoji: '🎂', icon: Cake },
+  holiday: { emoji: '🎄', icon: Gift },
+  trip: { emoji: '✈️', icon: Plane },
+  school: { emoji: '📚', icon: BookOpen },
+  church: { emoji: '⛪', icon: Church },
+  sports: { emoji: '⚽', icon: Trophy },
+  family: { emoji: '👨‍👩‍👧‍👦', icon: Users },
+  custom: { emoji: '🌟', icon: Calendar },
+} satisfies Record<EventCategory, { emoji: string; icon: typeof Calendar }>;
 
 // ─── Quick Templates ───
 
@@ -62,61 +63,6 @@ function getSection(days: number, passed: boolean): 'today' | 'tomorrow' | 'week
   return 'upcoming';
 }
 
-function getMotivation(days: number, t: (k: string) => string): string {
-  if (days <= 1) return t('countdown.almostThere');
-  if (days <= 3) return t('countdown.getReady');
-  if (days <= 7) return t('countdown.soExciting');
-  if (days <= 30) return t('countdown.cantWait');
-  return t('countdown.wayToGo');
-}
-
-// ─── Animated Ring Component ───
-
-const CountdownRing: React.FC<{ days: number; maxDays?: number; size?: number; color: string }> = ({
-  days, maxDays = 365, size = 72, color,
-}) => {
-  const radius = (size - 8) / 2;
-  const circumference = 2 * Math.PI * radius;
-  const progress = Math.max(0, 1 - days / maxDays);
-  const strokeDashoffset = circumference * (1 - progress);
-
-  return (
-    <div className="relative" style={{ width: size, height: size }}>
-      <svg width={size} height={size} className="transform -rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="currentColor"
-          strokeWidth="3" className="text-slate-700/50" />
-        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={color}
-          strokeWidth="4" strokeLinecap="round"
-          strokeDasharray={circumference} strokeDashoffset={strokeDashoffset}
-          className="transition-all duration-1000 ease-out" />
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-lg font-black leading-none">{days}</span>
-      </div>
-    </div>
-  );
-};
-
-// ─── Celebration Burst ───
-
-const CelebrationBurst: React.FC = () => (
-  <div className="absolute inset-0 pointer-events-none overflow-hidden">
-    {Array.from({ length: 12 }).map((_, i) => (
-      <div key={i}
-        className="absolute text-2xl animate-bounce"
-        style={{
-          left: `${10 + (i * 7) % 80}%`,
-          top: `${5 + (i * 13) % 70}%`,
-          animationDelay: `${i * 0.15}s`,
-          animationDuration: `${1.5 + (i % 3) * 0.5}s`,
-        }}
-      >
-        {['🎉', '🎊', '✨', '🌟', '🎈', '💫'][i % 6]}
-      </div>
-    ))}
-  </div>
-);
-
 // ─── Event Card ───
 
 const EventCard: React.FC<{
@@ -125,131 +71,45 @@ const EventCard: React.FC<{
   t: (k: string) => string;
 }> = ({ event, onDelete, t }) => {
   const time = getTimeLeft(event.date);
-  const section = getSection(time.days, time.passed);
-  const cat = CATEGORY_CONFIG[event.category || 'custom'];
-  const emoji = event.emoji || cat.emoji;
-  const isToday = section === 'today';
-  const isTomorrow = section === 'tomorrow';
+  const { icon: Icon } = CATEGORY_CONFIG[event.category || 'custom'] ?? CATEGORY_CONFIG.custom;
+  const status = time.passed ? t('countdown.past') : time.days === 0 ? t('countdown.todayLabel') : `${time.days} ${t('countdown.sleeps')}`;
 
   return (
-    <div className={`relative group rounded-2xl overflow-hidden transition-all duration-300 hover:scale-[1.02] hover:shadow-xl ${
-      isToday ? 'ring-2 ring-amber-400/50 shadow-amber-400/20 shadow-lg' : 'shadow-md'
-    }`}>
-      {isToday && <CelebrationBurst />}
-
-      <div className={`relative ${cat.bg} backdrop-blur-sm border border-slate-700/50 rounded-2xl p-4`}>
-        {/* Top row: emoji + name + bell */}
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0 flex-1">
-            <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${cat.gradient} flex items-center justify-center text-2xl shrink-0 shadow-lg`}>
-              {emoji}
-            </div>
-            <div className="min-w-0">
-              <h3 className="text-base font-bold text-white truncate flex items-center gap-2">
-                {event.name}
-                {event.notificationEmail && <Bell size={12} className="text-amber-400 shrink-0" />}
-              </h3>
-              <p className="text-xs text-slate-400 font-mono">
-                {new Date(event.date + 'T00:00:00').toLocaleDateString(undefined, {
-                  weekday: 'short', month: 'short', day: 'numeric', year: 'numeric',
-                })}
-              </p>
-            </div>
-          </div>
-
-          <button
-            onClick={() => onDelete(event.id)}
-            title="Delete Event"
-            className="text-slate-600 hover:text-red-400 transition-colors p-1 opacity-0 group-hover:opacity-100"
-          >
-            <Trash2 size={16} />
-          </button>
-        </div>
-
-        {/* Countdown display */}
-        <div className="mt-3 flex items-center justify-between">
-          {time.passed ? (
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-slate-500 bg-slate-700/50 px-3 py-1 rounded-full">
-                {t('countdown.past')}
-              </span>
-            </div>
-          ) : isToday ? (
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-black text-amber-300 bg-amber-500/20 px-4 py-1.5 rounded-full animate-pulse">
-                {t('countdown.todayLabel')}
-              </span>
-              <span className="text-xs text-amber-200">{t('countdown.happening')}</span>
-            </div>
-          ) : (
-            <div className="flex items-center gap-3">
-              <CountdownRing days={time.days} size={56} color={isToday ? '#fbbf24' : isTomorrow ? '#f97316' : '#818cf8'} />
-              <div>
-                <div className="flex items-baseline gap-1">
-                  <span className="text-2xl font-black text-white">{time.days}</span>
-                  <span className="text-xs text-slate-400">{t('countdown.sleeps')}</span>
-                </div>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {getMotivation(time.days, t)}
-                </p>
-              </div>
-            </div>
-          )}
-        </div>
+    <article className="adventure-event">
+      <span className="adventure-destination-icon"><Icon size={22} aria-hidden="true" /></span>
+      <div>
+        <h3>{event.name}</h3>
+        <time dateTime={event.date}>
+          {new Date(event.date + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
+        </time>
       </div>
-    </div>
+      <p>{status}{event.notificationEmail && <Bell size={14} aria-label="Reminder on" />}</p>
+      <button type="button" className="adventure-icon event-delete" onClick={() => onDelete(event.id)} title="Delete Event" aria-label={`Delete ${event.name}`}>
+        <Trash2 size={17} aria-hidden="true" />
+      </button>
+    </article>
   );
 };
 
-// ─── Empty State ───
-
-const EmptyState: React.FC<{
-  onQuickAdd: (template: QuickTemplate) => void;
-  onCustom: () => void;
-  t: (k: string) => string;
-  locale: string;
-}> = ({ onQuickAdd, onCustom, t, locale }) => (
-  <div className="text-center py-8 animate-fade-in">
-    <div className="relative inline-block mb-6">
-      <div className="w-24 h-24 rounded-full bg-gradient-to-br from-indigo-500/20 to-purple-500/20 flex items-center justify-center mx-auto">
-        <Rocket size={40} className="text-indigo-400" />
-      </div>
-      <div className="absolute -top-2 -right-2 text-2xl animate-bounce">✨</div>
-      <div className="absolute -bottom-1 -left-3 text-xl animate-bounce" style={{ animationDelay: '0.3s' }}>🌟</div>
-    </div>
-
-    <h3 className="text-xl font-bold text-white mb-2">{t('countdown.noEvents')}</h3>
-    <p className="text-slate-400 text-sm mb-6">{t('countdown.noEventsHint')}</p>
-
-    <div className="mb-4">
-      <p className="text-xs text-slate-500 uppercase tracking-wider mb-3 font-bold">{t('countdown.quickAdd')}</p>
-      <div className="flex flex-wrap justify-center gap-2">
-        {QUICK_TEMPLATES.slice(0, 6).map((tpl) => (
-          <button
-            key={tpl.name.en}
-            onClick={() => onQuickAdd(tpl)}
-            className="flex items-center gap-1.5 px-3 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 hover:border-slate-500 rounded-xl text-sm transition-all hover:scale-105"
-          >
-            <span>{tpl.emoji}</span>
-            <span className="text-slate-300">{tpl.name[locale as 'en' | 'de'] || tpl.name.en}</span>
-          </button>
-        ))}
-      </div>
-    </div>
-
-    <button
-      onClick={onCustom}
-      className="text-sm text-indigo-400 hover:text-indigo-300 font-medium transition-colors"
-    >
-      + {t('countdown.orCustom')}
-    </button>
+const QuickAdd = ({ locale, label, onSelect }: {
+  locale: 'en' | 'de';
+  label: string;
+  onSelect: (template: QuickTemplate) => void;
+}) => (
+  <div className="event-templates" role="group" aria-label={label}>
+    {QUICK_TEMPLATES.map(template => {
+      const Icon = CATEGORY_CONFIG[template.category].icon;
+      return (
+        <button type="button" className="adventure-button" key={template.name.en} onClick={() => onSelect(template)}>
+          <Icon size={16} aria-hidden="true" /> {template.name[locale]}
+        </button>
+      );
+    })}
   </div>
 );
 
-// ─── Section Header ───
-
 const SectionHeader: React.FC<{ label: string; icon: React.ReactNode; count: number }> = ({ label, icon, count }) => (
-  <div className="flex items-center gap-2 mt-6 mb-3 first:mt-0">
+  <div className="flex items-center gap-2 mt-3 mb-1.5 first:mt-0">
     <span className="text-slate-500">{icon}</span>
     <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">{label}</span>
     <span className="text-[10px] text-slate-600 bg-slate-800 px-2 py-0.5 rounded-full">{count}</span>
@@ -264,6 +124,7 @@ const CountdownPage: React.FC = () => {
   const [events, setEvents] = useState<CountdownEvent[]>([]);
   const [showAdd, setShowAdd] = useState(false);
   const [showPast, setShowPast] = useState(false);
+  const [showTemplates, setShowTemplates] = useState(false);
 
   // Form state
   const [newName, setNewName] = useState('');
@@ -293,8 +154,6 @@ const CountdownPage: React.FC = () => {
     return groups;
   }, [events]);
 
-  const activeCount = events.length - grouped.past.length;
-
   const handleAdd = async () => {
     if (!newName || !newDate) return;
     const updated = await StorageService.addEvent(newName, newDate, newEmail || undefined, newCategory, newEmoji || undefined);
@@ -316,6 +175,7 @@ const CountdownPage: React.FC = () => {
     setNewName(tpl.name[locale as 'en' | 'de'] || tpl.name.en);
     setNewCategory(tpl.category);
     setNewEmoji(tpl.emoji);
+    setShowTemplates(false);
     setShowAdd(true);
   };
 
@@ -331,62 +191,35 @@ const CountdownPage: React.FC = () => {
     return (
       <div key={key}>
         <SectionHeader label={label} icon={icon} count={items.length} />
-        <div className="grid gap-3">
-          {items.map(evt => (
-            <EventCard key={evt.id} event={evt} onDelete={handleDelete} t={t} />
-          ))}
-        </div>
+        <PaginatedItems items={items} pageSize={5} label={label}>
+          {page => <div className="grid gap-1.5">
+            {page.map(evt => <EventCard key={evt.id} event={evt} onDelete={handleDelete} t={t} />)}
+          </div>}
+        </PaginatedItems>
       </div>
     );
   };
 
   return (
-    <div className="space-y-5 animate-fade-in max-w-2xl mx-auto">
-      {/* Header */}
-      <div className="flex justify-between items-start">
-        <div>
-          <h2 className="font-display text-3xl text-transparent bg-clip-text bg-gradient-to-r from-pink-400 via-purple-400 to-indigo-400 font-black">
-            {t('countdown.title')}
-          </h2>
-          <p className="text-slate-400 text-sm mt-1 flex items-center gap-2">
-            {t('countdown.subtitle')}
-            {activeCount > 0 && (
-              <span className="bg-indigo-500/20 text-indigo-300 text-xs font-bold px-2 py-0.5 rounded-full">
-                {activeCount} active
-              </span>
-            )}
-          </p>
-        </div>
+    <div className="event-page">
+      <div className="adventure-page-heading event-heading">
+        <h1 className="adventure-page-title">{t('countdown.title')}</h1>
         {!showAdd && (
-          <button
-            onClick={() => setShowAdd(true)}
-            title="Create New Event"
-            className="flex items-center gap-2 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 px-4 py-2.5 rounded-xl font-bold text-white shadow-lg text-sm transition-all hover:scale-105 hover:shadow-indigo-500/25"
-          >
-            <Plus size={16} /> {t('countdown.addButton')}
-          </button>
+          <div className="event-heading-actions">
+            <button type="button" className="adventure-button" aria-expanded={showTemplates} onClick={() => setShowTemplates(value => !value)}>
+              {locale === 'de' ? 'Vorlagen' : 'Templates'}
+            </button>
+            <button type="button" className="adventure-button event-add" onClick={() => { setShowTemplates(false); setShowAdd(true); }}>
+              <Plus size={16} aria-hidden="true" /> {t('countdown.addButton')}
+            </button>
+          </div>
         )}
       </div>
-
-      {/* Quick template strip (when events exist) */}
-      {events.length > 0 && !showAdd && (
-        <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
-          {QUICK_TEMPLATES.slice(0, 8).map((tpl) => (
-            <button
-              key={tpl.name.en}
-              onClick={() => handleQuickAdd(tpl)}
-              className="shrink-0 flex items-center gap-1 px-3 py-1.5 bg-slate-800/60 hover:bg-slate-700 border border-slate-700/50 rounded-full text-xs transition-all hover:scale-105"
-            >
-              <span>{tpl.emoji}</span>
-              <span className="text-slate-400">{tpl.name[locale as 'en' | 'de'] || tpl.name.en}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      {!showAdd && showTemplates && <QuickAdd locale={locale} label={t('countdown.quickAdd')} onSelect={handleQuickAdd} />}
 
       {/* Add Event Form */}
       {showAdd && (
-        <div className="bg-slate-800/80 backdrop-blur-sm p-5 rounded-2xl border border-slate-700/50 animate-fade-in shadow-xl">
+        <div className="dashboard-panel">
           <h3 className="text-lg font-bold mb-4 flex items-center gap-2">
             <Sparkles size={18} className="text-indigo-400" />
             {t('countdown.addTitle')}
@@ -424,13 +257,9 @@ const CountdownPage: React.FC = () => {
                     <button
                       key={cat}
                       onClick={() => { setNewCategory(cat); setNewEmoji(cfg.emoji); }}
-                      className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                        selected
-                          ? `bg-gradient-to-r ${cfg.gradient} text-white shadow-md scale-105`
-                          : 'bg-slate-700/50 text-slate-400 hover:bg-slate-700'
-                      }`}
+                      className="adventure-button event-category" aria-pressed={selected}
                     >
-                      <span>{cfg.emoji}</span>
+                      <cfg.icon size={16} aria-hidden="true" />
                       <span className="capitalize">{cat}</span>
                     </button>
                   );
@@ -474,7 +303,7 @@ const CountdownPage: React.FC = () => {
 
       {/* Empty State */}
       {events.length === 0 && !showAdd && (
-        <EmptyState onQuickAdd={handleQuickAdd} onCustom={() => setShowAdd(true)} t={t} locale={locale} />
+        <p className="adventure-empty">{t('countdown.noEvents')}</p>
       )}
 
       {/* Event Sections */}
@@ -490,6 +319,7 @@ const CountdownPage: React.FC = () => {
             <div>
               <button
                 onClick={() => setShowPast(!showPast)}
+                aria-expanded={showPast}
                 className="flex items-center gap-2 mt-6 mb-3 w-full text-left group"
               >
                 <span className="text-slate-600"><Calendar size={14} /></span>
@@ -499,11 +329,11 @@ const CountdownPage: React.FC = () => {
                 {showPast ? <ChevronUp size={14} className="text-slate-600" /> : <ChevronDown size={14} className="text-slate-600" />}
               </button>
               {showPast && (
-                <div className="grid gap-3 opacity-60">
-                  {grouped.past.map(evt => (
-                    <EventCard key={evt.id} event={evt} onDelete={handleDelete} t={t} />
-                  ))}
-                </div>
+                <PaginatedItems items={grouped.past} pageSize={5} label={t('countdown.past')}>
+                  {page => <div className="grid gap-1.5">
+                    {page.map(evt => <EventCard key={evt.id} event={evt} onDelete={handleDelete} t={t} />)}
+                  </div>}
+                </PaginatedItems>
               )}
             </div>
           )}

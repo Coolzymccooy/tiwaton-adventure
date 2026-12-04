@@ -1,4 +1,5 @@
 
+import { PaginatedItems } from '../components/PaginatedItems';
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import {
   Eraser, Download, Save, Trash2, Palette,
@@ -237,7 +238,7 @@ const DrawingPage: React.FC<DrawingPageProps> = ({ onNavigate }) => {
   const canvasSnapshotRef = useRef<string | null>(null);
   const draftLoadedRef = useRef(false);
 
-  const [appMode, setAppMode] = useState<AppMode>(profile?.mode || 'KIDS');
+  const [appMode, setAppMode] = useState<AppMode>(profile?.mode === 'STUDIO' ? 'STUDIO' : 'KIDS');
   const [showLibrary, setShowLibrary] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [loadingText, setLoadingText] = useState(t('drawing.loadingMagicDust'));
@@ -1336,7 +1337,93 @@ const DrawingPage: React.FC<DrawingPageProps> = ({ onNavigate }) => {
         </div>
       )}
 
-      <div className="flex-1 relative bg-slate-200 overflow-hidden cursor-crosshair touch-none" ref={containerRef}>
+      <header className="studio-header">
+        <div className="studio-actions">
+            <button
+              onClick={() => onNavigate && onNavigate(View.HOME)}
+              data-tooltip="Return to Hub"
+              data-tooltip-pos="bottom"
+              className="adventure-button"
+            >
+              <Home size={14} /> Exit
+            </button>
+            <button
+              onClick={() => setAppMode(appMode === 'KIDS' ? 'STUDIO' : 'KIDS')}
+              aria-label="Studio tools"
+              aria-pressed={appMode === 'STUDIO'}
+              data-tooltip="Switch studio mode"
+              data-tooltip-pos="bottom"
+              className="adventure-button"
+            >
+              <Settings2 size={16} aria-hidden="true" /> {appMode === 'STUDIO' ? 'Studio' : 'Kids'}
+            </button>
+            <div className="relative">
+              <button
+                onClick={() => setShowMusicMenu(!showMusicMenu)}
+                aria-label="Soundtracks"
+                aria-expanded={showMusicMenu}
+                data-tooltip="Soundtracks"
+                data-tooltip-pos="bottom"
+                className="adventure-icon"
+              >
+                {isMusicPlaying ? <Volume2 size={18} aria-hidden="true" /> : <VolumeX size={18} aria-hidden="true" />}
+              </button>
+              {showMusicMenu && (
+                <div className="studio-soundtracks">
+                  <div className="text-xs font-bold text-slate-500 px-2 py-1">Soundtracks</div>
+                  {MUSIC_TRACKS.map(track => (
+                    <button
+                      key={track.id}
+                      onClick={() => {
+                        if (currentTrack === track.id && isMusicPlaying) {
+                          setIsMusicPlaying(false);
+                        } else {
+                          setCurrentTrack(track.id);
+                          setIsMusicPlaying(true);
+                        }
+                      }}
+                      className={`text-left px-3 py-2 rounded-lg text-sm flex justify-between items-center ${currentTrack === track.id ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:bg-slate-800'}`}
+                    >
+                      {track.label}
+                      {currentTrack === track.id && isMusicPlaying && <Music size={12} className="animate-bounce" />}
+                    </button>
+                  ))}
+                  <div className="h-px bg-slate-700 my-1"></div>
+                  <div className="px-2 py-1 flex items-center gap-2">
+                    <Volume2 size={12} className="text-slate-400" />
+                    <input aria-label="Volume" type="range" min="0" max="1" step="0.1" value={volume} onChange={(e) => setVolume(parseFloat(e.target.value))} className="w-full accent-indigo-500 h-1" />
+                  </div>
+                </div>
+              )}
+            </div>
+          <button type="button" className="adventure-icon" onClick={() => setShowGallery(true)} aria-label="View gallery" data-tooltip="View gallery" data-tooltip-pos="bottom">
+            <FolderOpen size={19} aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="studio-title">
+          <input
+            value={projectTitle}
+            onChange={(e) => setProjectTitle(e.target.value)}
+            onBlur={() => {
+              if (canvasSnapshotRef.current) writeDraftBackup(canvasSnapshotRef.current);
+            }}
+            className="studio-project-name"
+            aria-label="Drawing project name"
+          />
+          {queuedDrawings.length > 0 && (
+            <button
+              onClick={retryQueuedSaves}
+              className="adventure-button"
+            >
+              Retry {queuedDrawings.length} save{queuedDrawings.length === 1 ? '' : 's'}
+            </button>
+          )}
+        </div>
+
+      </header>
+
+      <div className="flex-1 relative studio-canvas overflow-hidden cursor-crosshair touch-none" ref={containerRef}>
         <div
           className="absolute origin-top-left"
           style={{
@@ -1361,84 +1448,6 @@ const DrawingPage: React.FC<DrawingPageProps> = ({ onNavigate }) => {
           <canvas ref={tempCanvasRef} className="absolute inset-0 pointer-events-none" />
         </div>
 
-        <div className="absolute top-4 left-4 z-30 flex flex-col gap-2">
-          <div className="flex gap-2">
-            <button
-              onClick={() => onNavigate && onNavigate(View.HOME)}
-              data-tooltip="Return to Hub"
-              data-tooltip-pos="bottom"
-              className="bg-slate-800 text-white px-3 py-2 rounded-lg text-xs font-bold border border-slate-600 shadow-lg flex items-center gap-2 hover:bg-slate-700"
-            >
-              <Home size={14} /> Exit
-            </button>
-            <button
-              onClick={() => setAppMode(appMode === 'KIDS' ? 'STUDIO' : 'KIDS')}
-              data-tooltip="Switch Studio Difficulty"
-              data-tooltip-pos="bottom"
-              className="bg-slate-800 text-white px-3 py-2 rounded-lg text-xs font-bold border border-slate-600 shadow-lg flex items-center gap-2"
-            >
-              <Settings2 size={14} /> {appMode} MODE
-            </button>
-            <div className="relative">
-              <button
-                onClick={() => setShowMusicMenu(!showMusicMenu)}
-                data-tooltip="Ambient Music Player"
-                data-tooltip-pos="bottom"
-                className={`px-3 py-2 rounded-lg border shadow-lg flex items-center gap-2 ${isMusicPlaying ? 'bg-indigo-600 text-white border-indigo-400' : 'bg-slate-800 text-slate-300 border-slate-600'}`}
-              >
-                {isMusicPlaying ? <Volume2 size={16} className="animate-pulse" /> : <VolumeX size={16} />}
-              </button>
-              {showMusicMenu && (
-                <div className="absolute top-full left-0 mt-2 bg-slate-900 border border-slate-700 p-2 rounded-xl w-48 shadow-xl flex flex-col gap-1">
-                  <div className="text-xs font-bold text-slate-500 px-2 py-1">SOUNDTRACKS</div>
-                  {MUSIC_TRACKS.map(track => (
-                    <button
-                      key={track.id}
-                      onClick={() => {
-                        if (currentTrack === track.id && isMusicPlaying) {
-                          setIsMusicPlaying(false);
-                        } else {
-                          setCurrentTrack(track.id);
-                          setIsMusicPlaying(true);
-                        }
-                      }}
-                      className={`text-left px-3 py-2 rounded-lg text-sm flex justify-between items-center ${currentTrack === track.id ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:bg-slate-800'}`}
-                    >
-                      {track.label}
-                      {currentTrack === track.id && isMusicPlaying && <Music size={12} className="animate-bounce" />}
-                    </button>
-                  ))}
-                  <div className="h-px bg-slate-700 my-1"></div>
-                  <div className="px-2 py-1 flex items-center gap-2">
-                    <Volume2 size={12} className="text-slate-400" />
-                    <input type="range" min="0" max="1" step="0.1" value={volume} onChange={(e) => setVolume(parseFloat(e.target.value))} className="w-full accent-indigo-500 h-1" />
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        <div className="absolute top-4 right-4 z-30 flex flex-col sm:flex-row items-end sm:items-center gap-2">
-          <input
-            value={projectTitle}
-            onChange={(e) => setProjectTitle(e.target.value)}
-            onBlur={() => {
-              if (canvasSnapshotRef.current) writeDraftBackup(canvasSnapshotRef.current);
-            }}
-            className="w-52 max-w-[55vw] bg-slate-900/90 text-white border border-slate-600 rounded-xl px-3 py-2 text-xs font-bold shadow-lg focus:outline-none focus:ring-2 focus:ring-amber-400"
-            aria-label="Drawing project name"
-          />
-          {queuedDrawings.length > 0 && (
-            <button
-              onClick={retryQueuedSaves}
-              className="bg-amber-500 hover:bg-amber-400 text-slate-950 px-3 py-2 rounded-xl text-xs font-black shadow-lg"
-            >
-              Retry {queuedDrawings.length} save{queuedDrawings.length === 1 ? '' : 's'}
-            </button>
-          )}
-        </div>
-
         {appMode === 'STUDIO' && (
           <div className="absolute bottom-24 right-4 z-30 flex flex-col gap-2 bg-slate-800 p-2 rounded-xl border border-slate-600 shadow-xl">
             <button onClick={() => setTransform(t => ({ ...t, scale: Math.min(5, t.scale + 0.2) }))} data-tooltip="Zoom In" className="p-2 text-white hover:bg-slate-700 rounded"><ZoomIn size={20} /></button>
@@ -1450,7 +1459,7 @@ const DrawingPage: React.FC<DrawingPageProps> = ({ onNavigate }) => {
         )}
       </div>
 
-      <div className="bg-slate-800 border-t border-slate-700 p-2 flex flex-col gap-2 shrink-0 z-30 shadow-[0_-4px_20px_rgba(0,0,0,0.3)]">
+      <div className="studio-tools bg-slate-900 border-t border-slate-700 p-2 flex flex-col gap-2 shrink-0 z-30">
 
         {/* UPPER TOOLBAR (Actions) */}
         <div className="flex justify-between items-center px-1 overflow-x-auto gap-2">
@@ -1469,9 +1478,9 @@ const DrawingPage: React.FC<DrawingPageProps> = ({ onNavigate }) => {
             <button
               onClick={startChallengeMode}
               data-tooltip={activeChallenge ? "Start a fresh challenge" : "Start a real art mission"}
-              className="flex items-center gap-1 bg-gradient-to-r from-yellow-500 to-amber-500 text-slate-900 px-3 py-1.5 rounded-lg text-xs font-black shadow-lg hover:brightness-110"
+              className="flex items-center gap-1 bg-amber-400 text-slate-950 px-3 py-1.5 rounded-lg text-xs font-black shadow-lg hover:brightness-110"
             >
-              <Trophy size={14} className="animate-pulse" /> {activeChallenge ? 'New Challenge' : 'Challenge!'}
+              <Trophy size={14} aria-hidden="true" /> {activeChallenge ? 'New challenge' : 'Challenge'}
             </button>
             <button onClick={() => setShowLibrary(true)} data-tooltip="Open Coloring Library" className="flex items-center gap-1 bg-slate-700 hover:bg-slate-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold border border-slate-600">
               <ImageIcon size={14} /> {t('drawing.templatesLabel')}
@@ -1483,7 +1492,7 @@ const DrawingPage: React.FC<DrawingPageProps> = ({ onNavigate }) => {
               <Wand2 size={14} /> Fix
             </button>
             <button onClick={handleMagicTransform} data-tooltip="3D Magic Realism" className="flex items-center gap-1 bg-gradient-to-r from-amber-500 to-orange-500 text-white px-3 py-1.5 rounded-lg text-xs font-bold shadow hover:brightness-110 hidden sm:flex">
-              <Sparkles size={14} /> Real!
+              <Sparkles size={14} /> Transform
             </button>
           </div>
 
@@ -1497,7 +1506,6 @@ const DrawingPage: React.FC<DrawingPageProps> = ({ onNavigate }) => {
             </span>
             <button onClick={() => handleSaveToGallery()} data-tooltip="Save Masterpiece" className="p-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg"><Save size={18} /></button>
             <button onClick={() => handleDownload()} data-tooltip="Save to Device" className="p-2 bg-green-600 hover:bg-green-500 text-white rounded-lg"><Download size={18} /></button>
-            <button onClick={() => setShowGallery(true)} data-tooltip="View Gallery" className="p-2 bg-slate-700 hover:bg-slate-600 text-amber-400 rounded-lg"><FolderOpen size={18} /></button>
           </div>
         </div>
 
@@ -1507,7 +1515,9 @@ const DrawingPage: React.FC<DrawingPageProps> = ({ onNavigate }) => {
               <button
                 key={c}
                 onClick={() => setColor(c)}
-                data-tooltip={`Switch to ${c}`}
+                aria-label={`Colour ${c}`}
+                aria-pressed={color === c}
+                data-tooltip={`Colour ${c}`}
                 className={`w-7 h-7 rounded-full border-2 transition-transform ${color === c ? 'border-white scale-110 ring-2 ring-indigo-500 ring-offset-1 ring-offset-slate-800' : 'border-slate-600 hover:scale-105'}`}
                 style={{ backgroundColor: c }}
               />
@@ -1544,30 +1554,37 @@ const DrawingPage: React.FC<DrawingPageProps> = ({ onNavigate }) => {
       </div>
 
       {showGallery && (
-        <div className="absolute top-0 right-0 bottom-0 z-50 w-72 bg-slate-900 border-l border-slate-700 shadow-2xl flex flex-col p-4 animate-slide-in-right">
-          <div className="flex justify-between items-center mb-6">
-            <h3 className="font-bold text-white flex items-center gap-2"><FolderOpen size={18} className="text-amber-400" /> My Art</h3>
-            <button onClick={() => setShowGallery(false)} className="text-slate-400 hover:text-white"><X size={18} /></button>
+        <aside className="art-gallery" aria-label="My art">
+          <div className="art-gallery-heading">
+            <h3><FolderOpen size={17} aria-hidden="true" /> My art</h3>
+            <button type="button" aria-label="Close gallery" onClick={() => setShowGallery(false)} className="adventure-icon">
+              <X size={18} aria-hidden="true" />
+            </button>
           </div>
-          <div className="flex-1 overflow-y-auto space-y-4 custom-scrollbar pr-1">
-            {gallery.length === 0 && <p className="text-slate-500 text-center text-sm py-10">{t('drawing.galleryEmpty')}</p>}
-            {gallery.map(img => (
-              <div key={img.id} className="group relative bg-slate-800 rounded-xl overflow-hidden border border-slate-700 hover:border-indigo-500 transition-colors">
-                <img src={img.dataUrl} className="w-full h-40 object-contain bg-white" />
-                <div className="absolute inset-0 bg-slate-900/80 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                  <button onClick={() => handleLoadFromGallery(img)} data-tooltip="Load in Studio" className="p-2 bg-indigo-600 rounded-full text-white hover:scale-110 transition-transform"><Edit2 size={16} /></button>
-                  <button onClick={() => handleDownload(img.dataUrl)} data-tooltip="Download High-Res" className="p-2 bg-green-600 rounded-full text-white hover:scale-110 transition-transform"><Download size={16} /></button>
-                </div>
-                <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent p-2">
-                  <p className="text-[10px] text-slate-300 font-mono flex justify-between">
-                    <span>{img.title || new Date(img.timestamp).toLocaleDateString()} {img.version ? `v${img.version}` : ''}</span>
-                    {img.isMagic && <Sparkles size={10} className="text-amber-400" />}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+          <PaginatedItems items={gallery} pageSize={3} label="My art">
+            {page => (
+              <ul className="art-gallery-list">
+                {page.length === 0 && <li className="adventure-empty">{t('drawing.galleryEmpty')}</li>}
+                {page.map(img => (
+                  <li key={img.id} className="art-gallery-item">
+                    <img src={img.dataUrl} alt={img.title || 'Saved drawing'} />
+                    <div>
+                      <strong>{img.title || new Date(img.timestamp).toLocaleDateString()} {img.version ? `v${img.version}` : ''}</strong>
+                      <div className="art-gallery-actions">
+                        <button type="button" onClick={() => handleLoadFromGallery(img)} aria-label="Load in studio" className="adventure-icon">
+                          <Edit2 size={16} aria-hidden="true" />
+                        </button>
+                        <button type="button" onClick={() => handleDownload(img.dataUrl)} aria-label="Download drawing" className="adventure-icon">
+                          <Download size={16} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </PaginatedItems>
+        </aside>
       )}
     </div>
   );
@@ -1576,6 +1593,8 @@ const DrawingPage: React.FC<DrawingPageProps> = ({ onNavigate }) => {
 const ToolBtn = ({ active, onClick, icon, tooltip }: any) => (
   <button
     onClick={onClick}
+    aria-label={tooltip}
+    aria-pressed={active}
     data-tooltip={tooltip}
     className={`p-2.5 rounded-xl transition-all ${active ? 'bg-indigo-600 text-white shadow-lg scale-105' : 'text-slate-400 hover:bg-slate-700 hover:text-white'}`}
   >
