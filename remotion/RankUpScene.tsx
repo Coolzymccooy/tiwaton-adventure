@@ -143,19 +143,41 @@ function companionAt(f: number): { x: number; y: number; hop: number; tilt: numb
 }
 
 // ─── Camera ────────────────────────────────────────────────────────────
-function cameraAt(f: number) {
-  const me = explorerAt(f);
-  const follow = { x: Math.min(560, Math.max(200, me.x)), y: Math.min(560, Math.max(400, me.y - 140)) };
+// The camera follows the slope the explorer is climbing, not their body, so jump
+// arcs and landings never bounce the whole picture. The target is then eased
+// over ~half a second (a moving average), like a camera operator following along.
+
+/** Height of the terrain under a given x (ignores jumps). */
+const terrainY = (x: number) => interpolate(x, [248, 314, 414, 522], [GROUND_Y, 650, 615, SUMMIT_Y], clamp);
+
+function cameraTarget(f: number) {
+  const me = explorerAt(Math.max(0, f));
+  const follow = {
+    x: Math.min(560, Math.max(200, me.x)),
+    y: Math.min(560, Math.max(400, terrainY(me.x) - 140)),
+  };
   // Settle on the summit, a little zoomed in, leaving the sky clear for the badge.
   const settle = interpolate(f, [100, 136], [0, 1], { ...clamp, easing: easeInOut });
-  let x = lerp(follow.x, 470, settle);
-  let y = lerp(follow.y, 420, settle);
+  return { x: lerp(follow.x, 470, settle), y: lerp(follow.y, 420, settle) };
+}
+
+const SMOOTH_FRAMES = 14;
+
+export function cameraAt(f: number) {
+  let x = 0;
+  let y = 0;
+  for (let k = 0; k < SMOOTH_FRAMES; k++) {
+    const t = cameraTarget(f - k);
+    x += t.x;
+    y += t.y;
+  }
+  x /= SMOOTH_FRAMES;
+  y /= SMOOTH_FRAMES;
   const scale = interpolate(f, [0, 40, 100, 136], [1.4, 1.3, 1.2, 1.15], { ...clamp, easing: easeInOut });
-  // Short screen shake when the badge lands
-  const shake = interpolate(f, [139, 148], [7, 0], clamp);
-  x += Math.sin(f * 2.7) * shake;
-  y += Math.cos(f * 3.1) * shake;
-  return { x, y, scale };
+  // A gentle nudge when the badge lands (2px, settles in a third of a second).
+  // Zero before the badge lands: clamping alone would hold the starting value for every earlier frame.
+  const nudge = f < 139 ? 0 : interpolate(f, [139, 149], [2, 0], clamp);
+  return { x: x + Math.sin(f * 1.3) * nudge, y: y + Math.cos(f * 1.1) * nudge, scale };
 }
 
 const cameraTransform = (cam: ReturnType<typeof cameraAt>, depth: number) => {
