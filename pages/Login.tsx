@@ -6,22 +6,23 @@ import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVe
 import { auth, db } from '../services/firebase';
 import { collection, getDocs } from 'firebase/firestore';
 import {
-    ShieldCheck, Plus, ArrowRight, Smile, KeyRound,
-    AlertTriangle, ChevronLeft, LogIn, HelpCircle, User, Lock
+    ShieldCheck, Plus, Smile, KeyRound, ChevronLeft
 } from 'lucide-react';
 import { useI18n } from '../i18n/I18nProvider';
+import { InfoTip } from '../components/InfoTip';
+import { PaginatedItems } from '../components/PaginatedItems';
 
 interface LoginProps {
     onLogin: (profile: FamilyProfile) => void;
     onBackToLanding?: () => void;
     initialViewMode?: ViewMode;
-    compactMode?: boolean;
 }
 
 export type ViewMode = 'SETUP_ADMIN' | 'RECOVERY_INFO' | 'SETUP_CHILD' | 'USER_GRID' | 'VERIFY_ACCOUNT' | 'FORGOT_FLOW' | 'SIGN_IN_ENTRY';
 
-const Login: React.FC<LoginProps> = ({ onLogin, onBackToLanding, initialViewMode, compactMode = false }) => {
-    const { t } = useI18n();
+const Login: React.FC<LoginProps> = ({ onLogin, onBackToLanding, initialViewMode }) => {
+    const { locale, t } = useI18n();
+    const de = locale === 'de';
     const [viewMode, setViewMode] = useState<ViewMode>(initialViewMode || 'SIGN_IN_ENTRY');
     const [profiles, setProfiles] = useState<FamilyProfile[]>([]);
     const [selectedProfile, setSelectedProfile] = useState<FamilyProfile | null>(null);
@@ -301,228 +302,112 @@ const Login: React.FC<LoginProps> = ({ onLogin, onBackToLanding, initialViewMode
         setResetInput('');
     };
 
-    const BackButton = ({ onClick }: { onClick?: () => void }) => (
-        <button
-            type="button"
-            onClick={onClick}
-            className="absolute top-6 left-6 text-slate-500 hover:text-white transition-all z-[100] active:scale-90"
-        >
-            <ChevronLeft size={32} />
+    const backButton = (onClick?: () => void) => (
+        <button type="button" className="adventure-link adventure-auth-back" onClick={onClick}>
+            <ChevronLeft size={18} aria-hidden="true" />{de ? 'Zurück' : 'Back'}
         </button>
     );
-
-    // --- RENDER VIEWS ---
-
-
-    if (compactMode && viewMode === 'SIGN_IN_ENTRY') return (
-        <div className="min-h-screen w-full flex items-center justify-center p-4 bg-[#050810] font-sans">
-            <div className="max-w-md w-full bg-[#0b1120] p-5 rounded-3xl border border-white/10 shadow-xl space-y-4">
-                <button
-                    type="button"
-                    onClick={onBackToLanding}
-                    className="text-slate-400 hover:text-white text-sm"
-                >
-                    ← Back
-                </button>
-                <div className="text-center space-y-1">
-                    <h1 className="text-3xl font-display text-white">{t('login.signInTitle')}</h1>
-                    <p className="text-xs text-slate-400">Fast login for mobile</p>
-                </div>
-                <input
-                    value={loginIdentifier}
-                    onChange={e => setLoginIdentifier(e.target.value)}
-                    className="w-full bg-[#050810] border border-slate-700 rounded-xl p-3 text-white"
-                    placeholder="Teacher email or child name"
-                />
-                <input
-                    type="password"
-                    value={authInput}
-                    onChange={e => setAuthInput(e.target.value)}
-                    className="w-full bg-[#050810] border border-slate-700 rounded-xl p-3 text-white"
-                    placeholder="PIN / Password"
-                />
-                {error && <p className="text-rose-400 text-xs text-center">{error}</p>}
-                <button
-                    onClick={handleGlobalSignIn}
-                    disabled={!loginIdentifier || !authInput || isSubmitting}
-                    className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 rounded-xl font-bold text-white"
-                >
-                    {isSubmitting ? 'Signing in…' : t('login.enterButton')}
-                </button>
-                <div className="grid grid-cols-2 gap-3">
-                    <button onClick={() => setViewMode('SETUP_ADMIN')} className="py-2 rounded-xl bg-emerald-600/20 border border-emerald-500/30 text-emerald-200 text-sm">Sign up</button>
-                    <button onClick={() => setViewMode('FORGOT_FLOW')} className="py-2 rounded-xl bg-amber-600/20 border border-amber-500/30 text-amber-200 text-sm">Reset</button>
-                </div>
-            </div>
-        </div>
-    );
-
-    if (compactMode && viewMode === 'USER_GRID') return (
-        <div className="min-h-screen w-full bg-[#050810] p-4 text-white">
-            <div className="max-w-md mx-auto">
-                <button onClick={() => setViewMode('SIGN_IN_ENTRY')} className="text-slate-400 text-sm mb-4">← Back</button>
-                <h2 className="text-2xl font-display mb-4 text-center">Choose profile</h2>
-                <div className="grid grid-cols-2 gap-3">
-                    {profiles.map(p => (
-                        <button key={p.id} onClick={() => onLogin(p)} className="p-4 rounded-2xl bg-slate-900 border border-slate-700 text-center">
-                            <div className="text-3xl">{p.avatar}</div>
-                            <div className="font-bold text-sm mt-1">{p.name}</div>
-                        </button>
-                    ))}
-                    <button onClick={() => setViewMode('SETUP_CHILD')} className="p-4 rounded-2xl border border-dashed border-slate-600 text-slate-300 text-sm">+ {t('login.newHero')}</button>
-                </div>
-            </div>
-        </div>
-    );
+    const errorMessage = error && <p className="adventure-error" role="alert">{error}</p>;
 
     if (viewMode === 'SIGN_IN_ENTRY') return (
-        <div className="min-h-screen w-full flex items-center justify-center p-4 py-8 bg-[#050810] font-sans overflow-y-auto custom-scrollbar">
-            <div className="max-w-md w-full bg-[#0b1120] p-6 sm:p-8 rounded-[2rem] border-2 border-white/5 shadow-xl relative animate-fade-in flex flex-col items-center">
-                <BackButton onClick={onBackToLanding} />
-                <div className="text-center mb-6">
-                    <div className="w-12 h-12 sm:w-16 sm:h-16 bg-indigo-600 rounded-2xl flex items-center justify-center mx-auto mb-3 shadow-lg border-2 border-white/10">
-                        <LogIn size={28} className="text-white" />
-                    </div>
-                    <h1 className="text-3xl sm:text-4xl font-display text-white mb-1 italic tracking-tight">{t('login.signInTitle')}</h1>
-                    <p className="text-slate-500 font-bold uppercase text-[8px] tracking-[0.3em] opacity-80">{t('login.signInSubtitle')}</p>
-                </div>
-                <div className="w-full space-y-4">
-                    <div className="space-y-1">
-                        <label className="text-[9px] font-black text-slate-500 uppercase tracking-widest ml-3 opacity-80">Identity (Teacher Email or Student Name)</label>
-                        <div className="relative">
-                            <User className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-600" size={16} />
-                            <input
-                                value={loginIdentifier}
-                                onChange={e => setLoginIdentifier(e.target.value)}
-                                className="w-full bg-[#050810] border-2 border-slate-800/50 rounded-xl p-3 pl-10 text-white text-base focus:border-indigo-500 outline-none transition-all"
-                                placeholder="e.g. jsmith@school.edu OR Tommy"
-                            />
-                        </div>
-                    </div>
-
-                    <div className="space-y-1 flex flex-col sm:flex-row gap-3">
-                        <div className="flex-1 space-y-1">
-                            <label className="text-[9px] font-black text-slate-500 uppercase tracking-widest ml-3 opacity-80">Secret (PIN or Pass)</label>
-                            <div className="relative">
-                                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-600" size={16} />
-                                <input
-                                    type="password"
-                                    value={authInput}
-                                    onChange={e => setAuthInput(e.target.value)}
-                                    className="w-full bg-[#050810] border-2 border-slate-800/50 rounded-xl p-3 pl-10 text-white text-base focus:border-indigo-500 outline-none transition-all"
-                                    placeholder="Secret..."
-                                />
-                            </div>
-                        </div>
-
-                        <div className="flex-1 space-y-1">
-                            <label className="text-[9px] font-black text-yellow-500 uppercase tracking-widest ml-3 opacity-90">Class Code (Optional)</label>
-                            <div className="relative">
-                                <ShieldCheck className="absolute left-4 top-1/2 -translate-y-1/2 text-yellow-600" size={16} />
-                                <input
-                                    value={classCode}
-                                    onChange={e => setClassCode(e.target.value)}
-                                    className="w-full bg-yellow-900/10 border-2 border-yellow-800/50 rounded-xl p-3 pl-10 text-yellow-100 text-base focus:border-yellow-500 outline-none transition-all"
-                                    placeholder="e.g. MAT101"
-                                />
-                            </div>
-                        </div>
-                    </div>
-                    {error && <p className="text-rose-500 text-[9px] font-bold text-center animate-pulse uppercase tracking-widest">{error}</p>}
-                    <button
-                        onClick={handleGlobalSignIn}
-                        disabled={!loginIdentifier || !authInput || isSubmitting}
-                        className="w-full py-3 sm:py-4 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl font-black text-lg sm:text-xl text-white shadow-lg border-b-4 border-indigo-900 active:border-b-0 active:translate-y-[2px] transition-all"
-                    >
-                        {isSubmitting ? 'Signing in…' : t('login.enterButton')}
+        <div className="adventure-auth">
+            <div className="adventure-auth-card expedition-card">
+                {backButton(onBackToLanding)}
+                <h1>{t('login.signInTitle')}</h1>
+                <form onSubmit={event => { event.preventDefault(); void handleGlobalSignIn(); }}>
+                    <label>
+                        {de ? 'E-Mail oder Name' : 'Email or name'}
+                        <input name="username" autoComplete="username" value={loginIdentifier}
+                            onChange={e => setLoginIdentifier(e.target.value)} required />
+                    </label>
+                    <label>
+                        {de ? 'PIN oder Kennwort' : 'PIN or secret word'}
+                        <input name="password" type="password" autoComplete="current-password" value={authInput}
+                            onChange={e => setAuthInput(e.target.value)} required />
+                    </label>
+                    <label>
+                        {de ? 'Klassencode (optional)' : 'Class code (optional)'}
+                        <input name="class-code" value={classCode} onChange={e => setClassCode(e.target.value)} />
+                    </label>
+                    {errorMessage}
+                    <button type="submit" className="adventure-button adventure-button-primary"
+                        disabled={!loginIdentifier || !authInput || isSubmitting}>
+                        {isSubmitting ? (de ? 'Anmeldung läuft…' : 'Signing in…') : t('login.signInTitle')}
                     </button>
-                    <div className="flex flex-col gap-3 pt-5 border-t border-white/5 w-full mt-3">
-                        <button onClick={() => setViewMode('SETUP_ADMIN')} className="w-full py-3 sm:py-4 bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 rounded-xl font-bold text-base text-white shadow-md shadow-emerald-900/20 transition-all border border-emerald-400/30 flex items-center justify-center gap-1.5">
-                            <ShieldCheck size={18} /> {t('login.signupPrompt')}
-                        </button>
-                        <button onClick={() => { setResetStep('CHOICE'); setViewMode('FORGOT_FLOW'); setError(''); setResetInput(''); }} className="text-slate-500 hover:text-indigo-400 font-bold text-[9px] uppercase tracking-[0.2em] flex items-center justify-center gap-1 mt-1">
-                            <HelpCircle size={10} /> {t('login.resetAccess')}
-                        </button>
-                    </div>
+                </form>
+                <div className="adventure-auth-links">
+                    <button type="button" className="adventure-link" onClick={() => { setError(''); setViewMode('SETUP_ADMIN'); }}>
+                        {de ? 'Konto erstellen' : 'Create account'}
+                    </button>
+                    <button type="button" className="adventure-link" onClick={() => { setResetStep('CHOICE'); setViewMode('FORGOT_FLOW'); setError(''); setResetInput(''); }}>
+                        {de ? 'Zugang wiederherstellen' : 'Recover access'}
+                    </button>
                 </div>
             </div>
         </div>
     );
 
     if (viewMode === 'SETUP_ADMIN') return (
-        <div className="min-h-screen w-full flex items-center justify-center p-4 py-8 bg-[#050810] font-sans overflow-y-auto custom-scrollbar">
-            <div className="max-w-md w-full bg-[#0b1120] p-6 sm:p-8 rounded-[2rem] border-2 border-white/5 shadow-xl relative animate-fade-in flex flex-col items-center">
-                <BackButton onClick={onBackToLanding} />
-                <div className="text-center mb-6">
-                    <ShieldCheck size={48} className="mx-auto text-indigo-500 mb-3 animate-float" />
-                    <h1 className="text-3xl sm:text-4xl font-display text-white mb-1 italic tracking-tight">{t('login.setupTitle')}</h1>
-                    <p className="text-slate-500 font-bold uppercase text-[8px] tracking-[0.3em] opacity-80">{t('login.setupSubtitle')}</p>
-                </div>
-
-                <div className="w-full flex bg-[#050810] rounded-xl p-1 mb-5 border border-white/5">
-                    <button
-                        onClick={() => { setSetupRole('PARENT'); }}
-                        className={`flex-1 py-2 text-xs font-bold uppercase tracking-widest rounded-lg transition-all ${setupRole === 'PARENT' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-500 hover:text-white'}`}>
-                        Family
+        <div className="adventure-auth">
+            <div className="adventure-auth-card expedition-card">
+                {backButton(onBackToLanding)}
+                <div className="adventure-brand-mark"><ShieldCheck size={23} aria-hidden="true" /></div>
+                <h1>{de ? 'Konto erstellen' : 'Create account'}</h1>
+                <div className="adventure-segments" role="group" aria-label={de ? 'Kontotyp' : 'Account type'}>
+                    <button type="button" className="adventure-button" aria-pressed={setupRole === 'PARENT'} onClick={() => setSetupRole('PARENT')}>
+                        {de ? 'Familie' : 'Family'}
                     </button>
-                    <button
-                        onClick={() => { setSetupRole('TEACHER'); }}
-                        className={`flex-1 py-2 text-xs font-bold uppercase tracking-widest rounded-lg transition-all ${setupRole === 'TEACHER' ? 'bg-emerald-600 text-white shadow-md' : 'text-slate-500 hover:text-white'}`}>
-                        School
+                    <button type="button" className="adventure-button" aria-pressed={setupRole === 'TEACHER'} onClick={() => setSetupRole('TEACHER')}>
+                        {de ? 'Schule' : 'School'}
                     </button>
                 </div>
-
-                <div className="w-full space-y-3">
-                    <input value={adminName} onChange={e => setAdminName(e.target.value)} className="w-full bg-[#050810] border-2 border-slate-800/50 rounded-xl p-3 text-white text-base outline-none focus:border-indigo-500" placeholder={t('login.setupNamePlaceholder')} />
-                    <input type="email" value={adminEmail} onChange={e => setAdminEmail(e.target.value)} className="w-full bg-[#050810] border-2 border-slate-800/50 rounded-xl p-3 text-white text-base outline-none focus:border-indigo-500" placeholder={t('login.setupEmailPlaceholder')} />
-                    <input type="password" maxLength={4} value={adminPin} onChange={e => setAdminPin(e.target.value)} className="w-full bg-[#050810] border-2 border-slate-800/50 rounded-xl p-3 text-white text-center text-3xl tracking-[0.4em] outline-none focus:border-indigo-500" placeholder={t('login.setupPinPlaceholder')} />
-                    {error && <p className="text-red-500 text-[10px] font-bold text-center animate-pulse">{error}</p>}
-                    <button onClick={handleAdminSetup} className="w-full py-4 bg-indigo-600 hover:bg-indigo-500 rounded-xl font-bold text-lg text-white shadow-lg border-b-4 border-indigo-900 active:border-b-0 transition-all">{t('login.createButton')}</button>
-                </div>
+                <form onSubmit={event => { event.preventDefault(); void handleAdminSetup(); }}>
+                    <label>{de ? 'Name' : 'Your name'}
+                        <input autoComplete="name" value={adminName} onChange={e => setAdminName(e.target.value)} required />
+                    </label>
+                    <label>{de ? 'E-Mail' : 'Email'}
+                        <input type="email" autoComplete="email" value={adminEmail} onChange={e => setAdminEmail(e.target.value)} required />
+                    </label>
+                    <label>{de ? '4-stellige PIN' : '4-digit PIN'}
+                        <input type="password" autoComplete="new-password" inputMode="numeric" maxLength={4} value={adminPin} onChange={e => setAdminPin(e.target.value)} required />
+                    </label>
+                    {errorMessage}
+                    <button type="submit" className="adventure-button adventure-button-primary">{de ? 'Konto erstellen' : 'Create account'}</button>
+                </form>
             </div>
         </div>
     );
 
-
-
     if (viewMode === 'RECOVERY_INFO') return (
-        <div className="min-h-screen w-full flex items-center justify-center p-4 py-8 bg-[#050810] animate-fade-in overflow-y-auto custom-scrollbar">
-            <div className="max-w-md w-full bg-[#0b1120] p-6 sm:p-8 rounded-[2rem] border-2 border-amber-500/30 text-center shadow-xl relative">
-                <KeyRound size={48} className="mx-auto text-amber-400 mb-4 animate-bounce" />
-                <h2 className="text-3xl font-display text-white mb-2 italic tracking-tight">{t('login.recoveryTitle')}</h2>
-                <p className="text-slate-400 text-xs mb-6">{t('login.recoverySubtitle')}</p>
-                <div className="bg-black/40 p-4 rounded-xl border border-white/5 mb-8"><code className="text-xl font-mono text-amber-300 tracking-widest break-all select-all">{recoveryKey}</code></div>
-                <button onClick={() => setViewMode('SETUP_CHILD')} className="w-full py-4 bg-indigo-600 hover:bg-indigo-500 rounded-xl font-bold text-xl text-white border-b-4 border-indigo-900 active:border-b-0">{t('login.recoveryButton')}</button>
+        <div className="adventure-auth">
+            <div className="adventure-auth-card expedition-card">
+                <div className="adventure-brand-mark"><KeyRound size={23} aria-hidden="true" /></div>
+                <div className="adventure-auth-title-row">
+                    <h1>{de ? 'Wiederherstellungsschlüssel' : 'Recovery key'}</h1>
+                    <InfoTip label="the recovery key">{t('login.recoverySubtitle')}</InfoTip>
+                </div>
+                <code className="adventure-recovery-key">{recoveryKey}</code>
+                <button type="button" className="adventure-button adventure-button-primary" onClick={() => setViewMode('SETUP_CHILD')}>
+                    {de ? 'Gespeichert, weiter' : 'Saved, continue'}
+                </button>
             </div>
         </div>
     );
 
     if (viewMode === 'VERIFY_ACCOUNT') return (
-        <div className="min-h-screen w-full flex items-center justify-center p-4 py-8 bg-[#050810] animate-fade-in overflow-y-auto custom-scrollbar">
-            <div className="max-w-md w-full bg-[#0b1120] p-6 sm:p-8 rounded-[2rem] border-2 border-sky-500/20 text-center shadow-xl relative flex flex-col items-center">
-                <div className="w-12 h-12 bg-sky-500/10 rounded-full flex items-center justify-center mb-4">
-                    <ShieldCheck size={24} className="text-sky-400" />
+        <div className="adventure-auth">
+            <div className="adventure-auth-card expedition-card">
+                {backButton(() => setViewMode('SIGN_IN_ENTRY'))}
+                <div className="adventure-brand-mark"><ShieldCheck size={23} aria-hidden="true" /></div>
+                <div className="adventure-auth-title-row">
+                    <h1>{de ? 'E-Mail bestätigen' : 'Verify email'}</h1>
+                    <InfoTip label="email verification">{de ? 'Öffne den Bestätigungslink in deiner E-Mail.' : 'Open the verification link in your inbox, then check again here.'}</InfoTip>
                 </div>
-                <h2 className="text-2xl font-display text-white mb-2 italic tracking-tight">Verify Email</h2>
-                <p className="text-slate-400 text-xs mb-6">
-                    We sent a verification link to <br /><span className="text-white font-bold">{adminEmail}</span>
-                    <br /><br />
-                    Please click the link in your email to verify your account, then click the button below.
-                </p>
-
-                <div className="space-y-4 w-full mt-2">
-                    {error && <p className="text-red-500 text-[10px] font-bold uppercase">{error}</p>}
-                    <button
-                        onClick={handleCheckVerification}
-                        className="w-full py-4 bg-sky-600 hover:bg-sky-500 rounded-xl text-white font-bold text-lg italic uppercase shadow-lg transition-all"
-                    >
-                        I Have Verified Use This App
-                    </button>
-                    <button
-                        onClick={() => setViewMode('SIGN_IN_ENTRY')}
-                        className="w-full py-3 text-slate-500 hover:text-white text-[10px] uppercase font-bold tracking-widest transition-colors"
-                    >
-                        Back to Login
+                <div className="adventure-auth-fields">
+                    <p className="adventure-verification-email">{adminEmail}</p>
+                    {errorMessage}
+                    <button type="button" className="adventure-button adventure-button-primary" onClick={handleCheckVerification}>
+                        {de ? 'Bestätigung prüfen' : 'Check verification'}
                     </button>
                 </div>
             </div>
@@ -530,122 +415,98 @@ const Login: React.FC<LoginProps> = ({ onLogin, onBackToLanding, initialViewMode
     );
 
     if (viewMode === 'SETUP_CHILD') return (
-        <div className="min-h-screen w-full flex items-center justify-center p-4 py-8 bg-[#050810] animate-fade-in overflow-y-auto custom-scrollbar">
-            <div className="max-w-md w-full bg-[#0b1120] p-6 sm:p-8 rounded-[2rem] border-2 border-pink-500/20 shadow-xl relative">
-                <BackButton onClick={() => setViewMode('USER_GRID')} />
-                <div className="text-center mb-6">
-                    <Smile size={48} className="mx-auto text-pink-500 mb-3 animate-float" />
-                    <h1 className="text-3xl sm:text-4xl font-display text-white mb-1 italic tracking-tight">{t('login.childTitle')}</h1>
-                    <p className="text-slate-500 font-bold uppercase text-[8px] tracking-[0.3em] opacity-80">{t('login.childSubtitle')}</p>
-                </div>
-                <div className="space-y-3">
-                    <input value={name} onChange={e => setChildName(e.target.value)} className="w-full bg-[#050810] border-2 border-slate-800/50 rounded-xl p-3 text-white text-base focus:border-pink-500 outline-none" placeholder={t('login.namePlaceholder')} />
-                    <input type="number" value={childAge} onChange={e => setChildAge(e.target.value)} className="w-full bg-[#050810] border-2 border-slate-800/50 rounded-xl p-3 text-white focus:border-pink-500 outline-none" placeholder={t('login.childAgePlaceholder')} />
-                    <input value={childPass} onChange={e => setChildPass(e.target.value)} className="w-full bg-[#050810] border-2 border-slate-800/50 rounded-xl p-3 text-white focus:border-pink-500 outline-none" placeholder={t('login.childPassPlaceholder')} />
-                    {error && <p className="text-red-500 text-[10px] font-bold text-center">{error}</p>}
-                    <div className="grid grid-cols-1 gap-2 pt-2">
-                        <button onClick={() => handleChildSetup(false)} className="w-full py-4 bg-pink-600 hover:bg-pink-500 rounded-xl font-bold text-lg text-white shadow-lg border-b-4 border-pink-900 active:border-b-0">{t('login.childAddAnother')}</button>
-                        <button onClick={() => handleChildSetup(true)} className="w-full py-3 text-slate-500 font-bold uppercase text-[8px] tracking-widest">{t('login.childFinish')}</button>
-                    </div>
+        <div className="adventure-auth">
+            <div className="adventure-auth-card expedition-card">
+                {backButton(() => setViewMode('USER_GRID'))}
+                <div className="adventure-brand-mark"><Smile size={23} aria-hidden="true" /></div>
+                <h1>{de ? 'Profil hinzufügen' : 'Add a profile'}</h1>
+                <div className="adventure-auth-fields">
+                    <label>{t('login.namePlaceholder')}
+                        <input value={name} onChange={e => setChildName(e.target.value)} />
+                    </label>
+                    <label>{t('login.childAgePlaceholder')}
+                        <input type="number" inputMode="numeric" value={childAge} onChange={e => setChildAge(e.target.value)} />
+                    </label>
+                    <label>{t('login.childPassPlaceholder')}
+                        <input value={childPass} onChange={e => setChildPass(e.target.value)} />
+                    </label>
+                    {errorMessage}
+                    <button type="button" className="adventure-button adventure-button-primary" onClick={() => handleChildSetup(false)}>
+                        {de ? 'Speichern und weiteres Profil' : 'Save and add another'}
+                    </button>
+                    <button type="button" className="adventure-button" onClick={() => handleChildSetup(true)}>
+                        {de ? 'Speichern und abschließen' : 'Save and finish'}
+                    </button>
                 </div>
             </div>
         </div>
     );
 
     if (viewMode === 'USER_GRID') return (
-        <div className="min-h-screen w-full bg-slate-950 flex flex-col items-center justify-center p-6 py-12 animate-fade-in relative overflow-y-auto custom-scrollbar">
-            <BackButton onClick={() => setViewMode('SIGN_IN_ENTRY')} />
-            <div className="text-center mb-8">
-                <h1 className="font-display text-5xl sm:text-6xl text-white mb-2 tracking-tight italic drop-shadow-lg">Tiwaton</h1>
-                <p className="text-slate-500 font-bold uppercase tracking-[0.4em] text-[8px] bg-white/5 py-1.5 px-4 rounded-full inline-block">{t('login.selectExplorer')}</p>
-            </div>
-            <div className="max-w-4xl w-full grid grid-cols-2 md:grid-cols-4 gap-4 overflow-y-auto custom-scrollbar p-2">
-                {profiles.map(p => (
-                    <button key={p.id} onClick={() => onLogin(p)} className="group bg-slate-900/50 backdrop-blur-xl p-6 rounded-3xl border border-slate-800 hover:border-indigo-500 transition-all hover:-translate-y-1 flex flex-col items-center shadow-lg">
-                        <div className="text-5xl mb-3 group-hover:scale-110 transition-transform">{p.avatar}</div>
-                        <span className="font-bold text-white text-lg uppercase italic tracking-tight">{p.name}</span>
-                        {p.mode === 'PARENT' && <span className="text-[7px] text-indigo-400 font-bold uppercase tracking-widest mt-1">HOST</span>}
-                    </button>
-                ))}
-                <button onClick={() => setViewMode('SETUP_CHILD')} className="p-6 rounded-3xl border-2 border-dashed border-slate-800 hover:border-slate-500 transition-all flex flex-col items-center justify-center text-slate-600 hover:text-slate-300 min-h-[140px]">
-                    <Plus size={32} />
-                    <span className="font-bold text-[8px] uppercase mt-3">{t('login.newHero')}</span>
+        <div className="adventure-auth">
+            <section className="adventure-auth-card expedition-card adventure-profile-picker">
+                {backButton(() => setViewMode('SIGN_IN_ENTRY'))}
+                <h1>{de ? 'Profil auswählen' : 'Choose a profile'}</h1>
+                <PaginatedItems items={profiles} pageSize={6} label={de ? 'Profile' : 'Profiles'}>
+                    {page => <div className="adventure-card-grid">
+                        {page.map(profile => (
+                            <button type="button" className="adventure-destination" key={profile.id} onClick={() => onLogin(profile)}>
+                                <span className="adventure-destination-icon" aria-hidden="true">{profile.avatar}</span>
+                                <strong>{profile.name}</strong>
+                            </button>
+                        ))}
+                    </div>}
+                </PaginatedItems>
+                <button type="button" className="adventure-button mt-4" onClick={() => setViewMode('SETUP_CHILD')}>
+                    <Plus size={18} aria-hidden="true" />{de ? 'Profil hinzufügen' : 'Add a profile'}
                 </button>
-            </div>
+            </section>
         </div>
     );
 
     if (viewMode === 'FORGOT_FLOW') return (
-        <div className="min-h-screen w-full flex items-center justify-center p-4 py-8 bg-[#050810] animate-fade-in overflow-y-auto custom-scrollbar">
-            <div className="max-w-sm w-full bg-[#0b1120] p-6 sm:p-8 rounded-[2rem] border-2 border-amber-500/20 text-center shadow-xl relative flex flex-col items-center">
-                <BackButton onClick={() => setViewMode('SIGN_IN_ENTRY')} />
-                <AlertTriangle size={40} className="mx-auto text-amber-500 mb-4 animate-pulse" />
-                <h2 className="text-2xl font-display text-white mb-4 italic tracking-tight">{t('login.forgotTitle')}</h2>
-
-                {resetStep === 'CHOICE' && (
-                    <div className="space-y-3 w-full">
-                        <p className="text-slate-400 text-xs mb-4 leading-relaxed">{t('login.forgotSubtitle')}</p>
-                        <button
-                            onClick={() => setResetStep('VERIFY')}
-                            className="w-full py-4 bg-slate-800/30 hover:bg-slate-800/50 rounded-xl text-white font-bold text-[9px] uppercase tracking-widest transition-all"
-                        >
-                            {t('login.forgotStart')}
+        <div className="adventure-auth">
+            <div className="adventure-auth-card expedition-card">
+                {backButton(() => { setError(''); setViewMode('SIGN_IN_ENTRY'); })}
+                <div className="adventure-brand-mark"><KeyRound size={23} aria-hidden="true" /></div>
+                <div className="adventure-auth-title-row">
+                    <h1>{de ? 'Zugang wiederherstellen' : 'Recover access'}</h1>
+                    <InfoTip label="access recovery">{t('login.forgotSubtitle')}</InfoTip>
+                </div>
+                <div className="adventure-auth-fields">
+                    {resetStep === 'CHOICE' && (
+                        <button type="button" className="adventure-button adventure-button-primary" onClick={() => setResetStep('VERIFY')}>
+                            {de ? 'Weiter' : 'Continue'}
                         </button>
-                    </div>
-                )}
-
-                {resetStep === 'VERIFY' && (
-                    <div className="space-y-4 w-full">
-                        <input
-                            value={resetInput}
-                            onChange={e => setResetInput(e.target.value)}
-                            placeholder={t('login.forgotVerifyPlaceholder')}
-                            className="w-full bg-[#050810] border-2 border-slate-800 rounded-xl p-3 text-white text-center outline-none focus:border-amber-500 transition-all text-base"
-                        />
-                        {error && <p className="text-red-500 text-[9px] font-bold uppercase animate-pulse">{error}</p>}
-                        <button
-                            onClick={handleResetVerify}
-                            disabled={!resetInput}
-                            className="w-full py-4 bg-amber-600 disabled:opacity-50 hover:bg-amber-500 rounded-xl text-white font-bold text-[9px] uppercase transition-all shadow-md"
-                        >
-                            {t('login.forgotVerifyButton')}
-                        </button>
-                    </div>
-                )}
-
-                {resetStep === 'NEW_CREDS' && (
-                    <div className="space-y-4 w-full">
-                        <input
-                            type="password"
-                            maxLength={4}
-                            value={resetInput}
-                            onChange={e => setResetInput(e.target.value)}
-                            placeholder={t('login.forgotNewPinPlaceholder')}
-                            className="w-full bg-[#050810] border-2 border-slate-800 rounded-xl p-4 text-white text-center text-2xl tracking-[0.4em] outline-none focus:border-indigo-500 transition-all"
-                        />
-                        {error && <p className="text-red-500 text-[9px] font-bold uppercase">{error}</p>}
-                        <button
-                            onClick={handleSaveNewCreds}
-                            disabled={resetInput.length < 4}
-                            className="w-full py-4 bg-indigo-600 disabled:opacity-50 hover:bg-indigo-500 rounded-xl text-white font-bold text-lg italic uppercase shadow-md transition-all"
-                        >
-                            {t('login.forgotSaveButton')}
-                        </button>
-                    </div>
-                )}
+                    )}
+                    {resetStep === 'VERIFY' && (
+                        <>
+                            <label>{t('login.forgotVerifyPlaceholder')}
+                                <input value={resetInput} onChange={e => setResetInput(e.target.value)} />
+                            </label>
+                            {errorMessage}
+                            <button type="button" className="adventure-button adventure-button-primary" disabled={!resetInput} onClick={handleResetVerify}>
+                                {de ? 'Prüfen' : 'Verify'}
+                            </button>
+                        </>
+                    )}
+                    {resetStep === 'NEW_CREDS' && (
+                        <>
+                            <label>{t('login.forgotNewPinPlaceholder')}
+                                <input type="password" autoComplete="new-password" inputMode="numeric" maxLength={4} value={resetInput} onChange={e => setResetInput(e.target.value)} />
+                            </label>
+                            {errorMessage}
+                            <button type="button" className="adventure-button adventure-button-primary" disabled={resetInput.length < 4} onClick={handleSaveNewCreds}>
+                                {de ? 'PIN speichern' : 'Save PIN'}
+                            </button>
+                        </>
+                    )}
+                </div>
             </div>
         </div>
     );
 
-    return (
-        <div className="min-h-screen w-full flex flex-col items-center justify-center bg-slate-950 text-white">
-            <div className="relative">
-                <div className="w-24 h-24 border-t-4 border-indigo-500 rounded-full animate-spin"></div>
-                <div className="absolute inset-0 flex items-center justify-center font-display italic text-2xl">T</div>
-            </div>
-            <p className="mt-8 text-xl animate-pulse font-display italic">Opening the Adventure Hub...</p>
-        </div>
-    );
+    return null;
 };
 
 export default Login;

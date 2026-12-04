@@ -10,7 +10,7 @@ import {
   Keyboard, Type, Grid, Wand2, MousePointer2,
   Shapes, Ruler, Infinity, X, Divide, CircleDot,
   Percent, Variable, BookOpen, Shuffle, Link2, Scan,
-  Volume2, Loader2, Home
+  Volume2, Loader2, Home, Mountain, Orbit, Smile
 } from 'lucide-react';
 import { StorageService } from '../services/storage';
 import { AudioService } from '../services/audio';
@@ -28,43 +28,11 @@ import {
   type MathQuestion,
 } from '../services/math-engine';
 import { useI18n } from '../i18n/I18nProvider';
+import { PaginatedItems } from '../components/PaginatedItems';
+import { ActivityResult, PlayHeading } from '../components/ActivityPlay';
+import { InfoTip } from '../components/InfoTip';
 
 // --- SHARED COMPONENTS ---
-
-const V_ANIM_CSS = `
-  @keyframes firework {
-    0% { transform: translate(var(--x), var(--initialY)); width: var(--initialSize); opacity: 1; }
-    50% { width: 0.5rem; opacity: 1; }
-    100% { width: var(--finalSize); opacity: 0; transform: translate(var(--x), var(--y)); }
-  }
-  .firework, .firework::before, .firework::after {
-    --initialSize: 0.5vmin;
-    --finalSize: 45vmin;
-    --particleSize: 0.2vmin;
-    --color1: yellow; --color2: khaki; --color3: white; --color4: palevioletred; --color5: RosyBrown; --color6: mediumseagreen;
-    --y: -30vmin; --x: -50%; --initialY: 60vmin;
-    content: ""; position: absolute; top: 50%; left: 50%; width: var(--initialSize); aspect-ratio: 1;
-    background: radial-gradient(circle, var(--color1) var(--particleSize), #0000 0) 50% 0%, radial-gradient(circle, var(--color2) var(--particleSize), #0000 0) 100% 50%, radial-gradient(circle, var(--color3) var(--particleSize), #0000 0) 50% 100%, radial-gradient(circle, var(--color4) var(--particleSize), #0000 0) 0% 50%, radial-gradient(circle, var(--color5) var(--particleSize), #0000 0) 80% 90%, radial-gradient(circle, var(--color6) var(--particleSize), #0000 0) 95% 90%, radial-gradient(circle, var(--color1) var(--particleSize), #0000 0) 90% 70%, radial-gradient(circle, var(--color2) var(--particleSize), #0000 0) 100% 60%, radial-gradient(circle, var(--color3) var(--particleSize), #0000 0) 55% 80%, radial-gradient(circle, var(--color4) var(--particleSize), #0000 0) 70% 77%, radial-gradient(circle, var(--color5) var(--particleSize), #0000 0) 22% 90%, radial-gradient(circle, var(--color6) var(--particleSize), #0000 0) 45% 90%, radial-gradient(circle, var(--color1) var(--particleSize), #0000 0) 33% 70%, radial-gradient(circle, var(--color2) var(--particleSize), #0000 0) 10% 60%, radial-gradient(circle, var(--color3) var(--particleSize), #0000 0) 31% 80%, radial-gradient(circle, var(--color4) var(--particleSize), #0000 0) 28% 77%, radial-gradient(circle, var(--color5) var(--particleSize), #0000 0) 13% 72%;
-    background-size: var(--initialSize) var(--initialSize); background-repeat: no-repeat;
-    transform: translate(-50%, -50%);
-    animation: firework 2s infinite;
-  }
-  .firework::before { --x: -20%; --y: -40%; --initialY: -50%; transform: translate(-50%, -50%) rotate(40deg) scale(1.3) rotateY(40deg); }
-  .firework::after { --x: -15%; --y: -50%; --initialY: -50%; transform: translate(-50%, -50%) rotate(170deg) scale(1.15) rotateY(-30deg); }
-  .firework:nth-child(2) { --x: 30vmin; }
-  .firework:nth-child(2), .firework:nth-child(2)::before, .firework:nth-child(2)::after { --color1: pink; --color2: violet; --color3: fuchsia; --color4: orchid; --color5: plum; --color6: lavender; --finalSize: 40vmin; left: 30%; top: 60%; animation-delay: -0.25s; }
-  .firework:nth-child(3) { --x: -30vmin; --y: -50vmin; }
-  .firework:nth-child(3), .firework:nth-child(3)::before, .firework:nth-child(3)::after { --color1: cyan; --color2: lightcyan; --color3: lightblue; --color4: PaleTurquoise; --color5: SkyBlue; --color6: lavender; --finalSize: 35vmin; left: 70%; top: 60%; animation-delay: -0.4s; }
-  
-  @keyframes shake {
-    0%, 100% { transform: translateX(0); }
-    25% { transform: translateX(-5px); }
-    75% { transform: translateX(5px); }
-  }
-  .animate-shake {
-    animation: shake 0.5s ease-in-out;
-  }
-`;
 
 const VictoryOverlay: React.FC<{
   title: string;
@@ -73,61 +41,18 @@ const VictoryOverlay: React.FC<{
   badge?: string;
   onNext: () => void;
   onQuit: () => void;
-}> = ({ title, xp, coins, badge, onNext, onQuit }) => (
-  <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/95 backdrop-blur-3xl animate-fade-in p-4 overflow-hidden">
-    <style>{V_ANIM_CSS}</style>
-    <div className="absolute inset-0 pointer-events-none">
-      <div className="firework"></div>
-      <div className="firework"></div>
-      <div className="firework"></div>
-    </div>
-    <div className="text-center max-w-sm w-full animate-float flex flex-col items-center relative z-10">
-      <div className="relative mb-4">
-        <div className="absolute inset-0 bg-yellow-500 blur-[60px] opacity-60 animate-pulse scale-150"></div>
-        <div className="text-6xl relative drop-shadow-[0_0_30px_rgba(250,204,21,0.8)]">🏆</div>
-      </div>
-      <h2 className="font-display text-3xl sm:text-4xl text-yellow-400 mb-1 italic tracking-tighter drop-shadow-md">{title}</h2>
-      <p className="text-white text-xs font-black mb-5 uppercase tracking-[0.2em] bg-clip-text text-transparent bg-gradient-to-r from-yellow-300 to-amber-500">Mission AccomplISHED!</p>
-
-      {badge && (
-        <div className="mb-5 px-3 py-1.5 bg-yellow-500/10 border border-yellow-500/20 rounded-full text-yellow-500 font-black text-[9px] uppercase tracking-[0.2em] flex items-center gap-1.5">
-          <Award size={12} className="text-yellow-400" /> Badge Unlocked: {badge}
-        </div>
-      )}
-
-      <div className="grid grid-cols-2 gap-2 w-full mb-6">
-        <div className="bg-indigo-600/20 p-3 rounded-2xl border border-white/10 backdrop-blur-md">
-          <div className="flex items-center justify-center gap-1.5 text-white font-black text-lg">
-            <Zap className="text-yellow-300" size={16} /> +{xp}
-          </div>
-          <div className="text-[7px] text-indigo-400 font-black uppercase tracking-widest mt-1">XP Points</div>
-        </div>
-        <div className="bg-amber-600/20 p-3 rounded-2xl border border-white/10 backdrop-blur-md">
-          <div className="flex items-center justify-center gap-1.5 text-white font-black text-lg">
-            <Coins className="text-yellow-400" size={16} /> +{coins}
-          </div>
-          <div className="text-[7px] text-amber-400 font-black uppercase tracking-widest mt-1">Star Coins</div>
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-2 w-full">
-        <button
-          onClick={onNext}
-          className="w-full py-4 text-white font-black text-lg rounded-xl shadow-[0_4px_0_rgb(161,98,7)] active:translate-y-1 active:shadow-none transition-all uppercase italic tracking-tighter
-                     bg-gradient-to-r from-yellow-500 to-amber-600 hover:from-yellow-400 hover:to-amber-500 border border-yellow-300/30 object-contain ring-4 ring-yellow-500/20"
-        >
-          Next Mission
-        </button>
-        <button
-          onClick={onQuit}
-          className="w-full py-2.5 text-slate-500 font-black text-[9px] uppercase tracking-[0.3em] hover:text-white transition-colors"
-        >
-          Return to Hub
-        </button>
-      </div>
-    </div>
-  </div>
-);
+  nextLabel?: string;
+  exitLabel?: string;
+}> = ({ title, xp, coins, badge, onNext, onQuit, nextLabel, exitLabel }) => {
+  const { locale } = useI18n();
+  return (
+    <ActivityResult title={title} stats={[
+      { label: 'XP', value: `+${xp}` },
+      { label: locale === 'de' ? 'Münzen' : 'Coins', value: `+${coins}` },
+    ]} badge={badge} nextLabel={nextLabel ?? (locale === 'de' ? 'Weiter' : 'Continue')}
+      exitLabel={exitLabel ?? (locale === 'de' ? 'Zu den Spielen' : 'Back to games')} onNext={onNext} onExit={onQuit} />
+  );
+};
 
 // --- CROSSWORD PRO ENGINE ---
 
@@ -258,12 +183,14 @@ const CrosswordPro: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const [clues, setClues] = useState<any[]>([]);
   const [activeClueId, setActiveClueId] = useState<string | null>(null);
   const [showVictory, setShowVictory] = useState(false);
+  const [clueFeedback, setClueFeedback] = useState<'correct' | 'wrong' | null>(null);
   const [usedWords, setUsedWords] = useState<Set<string>>(new Set());
 
   useEffect(() => { generateLevel(); }, [level]);
 
   const generateLevel = () => {
     setViewState('LOADING');
+    setClueFeedback(null);
     const themes = Object.keys(CROSSWORD_PRO_BANK);
 
     // Pick theme randomly instead of linearly
@@ -296,7 +223,6 @@ const CrosswordPro: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
   const activeClue = clues.find(c => c.answer === activeClueId);
 
-  // ✅ Crossword progress (replaces foundWords/targetWords in CrosswordPro)
   const totalClues = clues.length;
 
   const solvedClues = clues.filter((clue) => {
@@ -311,7 +237,8 @@ const CrosswordPro: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       if (typed !== word[i].toUpperCase()) return false;
     }
     return true;
-  }).length;
+  });
+  const activeClueSolved = solvedClues.includes(activeClue);
 
 
   const handleCellClick = (r: number, c: number) => {
@@ -323,22 +250,24 @@ const CrosswordPro: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     });
     if (clue) {
       setActiveClueId(clue.answer);
+      setClueFeedback(null);
       window.speechSynthesis?.cancel();
       AudioService.speak(clue.clue, 'neutral');
     }
   };
 
   const handleOptionSelect = (word: string) => {
-    if (!activeClue) return;
+    if (!activeClue || activeClueSolved || showVictory) return;
 
     // Check if word is correct
     if (word !== activeClue.answer) {
+      setClueFeedback('wrong');
       AudioService.playEffect('wrong');
       AudioService.speak(AudioService.SARCASM.wrong[Math.floor(Math.random() * AudioService.SARCASM.wrong.length)], 'sarcastic');
       return;
     }
 
-    // Fill Grid
+    setClueFeedback('correct');
     AudioService.playEffect('correct');
     const newGrid = [...userGrid];
     for (let i = 0; i < word.length; i++) {
@@ -377,10 +306,10 @@ const CrosswordPro: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   };
 
   return (
-    <Screen maxWidth="max-w-6xl">
+    <Screen>
       {showVictory && (
         <VictoryOverlay
-          title="LEXICON LEGEND"
+          title="Crossword complete"
           xp={300}
           coins={100}
           badge={level >= 4 ? "Crossword Crusader" : undefined}
@@ -389,78 +318,29 @@ const CrosswordPro: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         />
       )}
 
-      <header className="sticky top-0 z-30 -mx-4 sm:-mx-6 px-4 sm:px-6 py-4 bg-[#050810] border-b border-white/10 shadow-2xl">
-        <div className="flex justify-between items-center">
-          <button
-            onClick={onBack}
-            className="p-3 bg-slate-900 border border-white/10 rounded-2xl text-white shadow-xl active:scale-90"
-          >
-            <ArrowLeft />
-          </button>
-
-          <div className="text-center">
-            <h2 className="font-display text-2xl sm:text-3xl text-white italic tracking-tighter drop-shadow-2xl leading-none">
-              Word Search Pro
-            </h2>
-            <div className="mt-2 flex items-center justify-center gap-2">
-              <div className="px-3 py-1 bg-indigo-500/10 text-indigo-400 rounded-full text-[8px] font-black uppercase tracking-widest border border-indigo-500/20">
-                Mission {level}
-              </div>
-              <div className="px-3 py-1 bg-emerald-500/10 text-emerald-400 rounded-full text-[8px] font-black uppercase tracking-widest border border-emerald-500/20">
-                {solvedClues}/{totalClues} Solved
-
-              </div>
-            </div>
+      <PlayHeading title="Crossword Pro" backLabel="Back to games" onBack={onBack}
+        progress={`Level ${level}`} status={<span>{solvedClues.length}/{totalClues} solved</span>} />
+      <div className="puzzle-layout">
+        <section className="play-paper puzzle-clue">
+          <h2>{activeClue?.clue || (viewState === 'LOADING' ? 'Loading crossword…' : 'Select a square')}</h2>
+          <div className="play-answers">
+            {activeClue?.options.map((option: string) => (
+              <button key={option} type="button" className="play-option" aria-disabled={activeClueSolved}
+                data-result={activeClueSolved && option === activeClue.answer ? 'correct' : undefined}
+                onClick={() => handleOptionSelect(option)}>
+                <span>{option}</span>
+              </button>
+            ))}
           </div>
-
-          <div className="p-3 bg-slate-900 border border-white/10 rounded-2xl text-yellow-400 font-black flex items-center gap-1.5 shadow-xl text-sm min-w-[60px] justify-center">
-            <Star size={18} className="fill-yellow-400" /> {stats.xp}
-          </div>
-        </div>
-      </header>
-
-
-      <div className="flex-1 flex flex-col lg:flex-row items-center justify-center p-4 gap-4 sm:gap-6 pb-20 w-full">
-        {/* Active Clue Panel */}
-        <div className="w-full lg:w-64 flex flex-col gap-3 bg-slate-900/40 p-4 rounded-2xl border border-white/5 shadow-2xl shrink-0">
-          <div className="space-y-1">
-            <p className="text-[9px] font-black text-slate-500 uppercase tracking-[0.2em]">
-              Current Clue
-            </p>
-            <h4 className="text-lg font-black text-white italic leading-tight tracking-tight">
-              {activeClue?.clue || "Select a cell..."}
-            </h4>
-          </div>
-
-          <div className="h-px bg-white/5 w-full"></div>
-
-          <div className="space-y-2">
-            <p className="text-[8px] font-black text-emerald-500 uppercase tracking-[0.1em] flex items-center gap-1.5 animate-pulse">
-              <MousePointer2 size={10} /> Pick Correct Word
-            </p>
-
-            <div className="grid grid-cols-1 gap-1.5">
-              {activeClue?.options.map((opt: string) => (
-                <button
-                  key={opt}
-                  onClick={() => handleOptionSelect(opt)}
-                  className={`w-full py-3 rounded-lg font-black text-xs uppercase tracking-widest transition-all border-b-2 active:translate-y-[1px] active:border-b-0 ${userGrid[activeClue.r][activeClue.c] === opt[0] &&
-                    opt === activeClue.answer
-                    ? "bg-emerald-500 border-emerald-700 text-white pointer-events-none opacity-50"
-                    : "bg-slate-800 border-slate-950 text-slate-200 hover:bg-indigo-600 hover:border-indigo-800"
-                    }`}
-                >
-                  {opt}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
+          {clueFeedback && <p className="play-feedback" role="status" data-result={clueFeedback}>
+            {clueFeedback === 'correct' ? 'Correct!' : 'Try again'}
+          </p>}
+        </section>
 
         {/* Grid Area */}
-        <div className="relative w-full max-w-[min(85vw,400px)] aspect-square bg-slate-900/60 backdrop-blur-3xl border border-white/5 p-1.5 rounded-2xl shadow-2xl overflow-hidden">
+        <div className="puzzle-board" aria-label="Crossword board" role="group">
           <div
-            className="grid h-full gap-0.5"
+            className="puzzle-grid"
             style={{ gridTemplateColumns: `repeat(${grid.length}, 1fr)` }}
           >
             {grid.map((row, r) =>
@@ -476,18 +356,13 @@ const CrosswordPro: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                       r >= activeClue.r &&
                       r < activeClue.r + activeClue.answer.length));
 
+                if (cell === '') return <span key={`${r}-${c}`} aria-hidden="true" />;
+                const letter = userGrid[r]?.[c];
                 return (
-                  <button
-                    key={`${r}-${c}`}
-                    onClick={() => handleCellClick(r, c)}
-                    className={`relative flex items-center justify-center rounded text-xs sm:text-sm font-black transition-all border-b-2 ${cell === ""
-                      ? "bg-transparent border-transparent"
-                      : isSelected
-                        ? "bg-emerald-500 border-emerald-700 text-white scale-105 z-10"
-                        : "bg-slate-800 border-slate-950 text-white hover:bg-slate-700"
-                      }`}
-                  >
-                    {userGrid[r][c]}
+                  <button key={`${r}-${c}`} type="button" className="puzzle-cell"
+                    aria-label={`Row ${r + 1}, column ${c + 1}${letter ? `, ${letter}` : ''}`}
+                    aria-pressed={Boolean(isSelected)} onClick={() => handleCellClick(r, c)}>
+                    {letter}
                   </button>
                 );
               })
@@ -502,34 +377,8 @@ const CrosswordPro: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
 // --- WORD SEARCH ENGINE ---
 
-// ------------------------------
-// Shared layout helpers (keeps every game "compact / true-to-view")
-// ------------------------------
-type ScreenProps = {
-  children: React.ReactNode;
-  /** Tailwind max width class e.g. "max-w-md", "max-w-5xl", "max-w-6xl" */
-  maxWidth?: string;
-  /** When true, center content (useful for smaller panels like Emoji Riddle) */
-  center?: boolean;
-  /** Extra classes applied to the inner container */
-  className?: string;
-};
-
-function Screen({ children, maxWidth = "max-w-6xl", center = false, className = "" }: ScreenProps) {
-  return (
-    <div className="min-h-full w-full bg-[#050810] animate-fade-in flex flex-col">
-      <div
-        className={[
-          "w-full mx-auto px-4 sm:px-6 pt-6 pb-28 flex-1",
-          maxWidth,
-          center ? "flex flex-col justify-center items-center" : "flex flex-col",
-          className,
-        ].join(" ")}
-      >
-        {children}
-      </div>
-    </div>
-  );
+function Screen({ children, center = false }: { children: React.ReactNode; center?: boolean }) {
+  return <section className={`play-page${center ? ' play-page-compact' : ''}`}>{children}</section>;
 }
 
 const WORD_SEARCH_BANK = {
@@ -610,15 +459,15 @@ const WordSearchGame: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
     // Increase word count dynamically but randomize selection
     const count = Math.min(3 + Math.floor(level / 3), 8);
-    const size = Math.min(6 + Math.floor(level / 2), 12);
+    const selected: string[] = [...wordPool].sort(() => Math.random() - 0.5).slice(0, count);
+    const size = Math.max(Math.min(6 + Math.floor(level / 2), 12), ...selected.map(word => word.length));
     setGridSize(size);
-    const selected = [...wordPool].sort(() => Math.random() - 0.5).slice(0, count);
     const { grid: rawGrid, placedWords } = generateWordSearch(size, selected);
     const processedGrid: WordGridCell[][] = rawGrid.map((row, r) => row.map((char, c) => ({
       char, row: r, col: c, found: false,
       isWord: placedWords.some(pw => pw.cells.some(cell => cell.r === r && cell.c === c))
     })));
-    setTargetWords(selected);
+    setTargetWords(placedWords.map(({ word }) => word));
     setGrid(processedGrid);
     setFoundWords([]);
     setSelection([]);
@@ -667,116 +516,51 @@ const WordSearchGame: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   };
 
   return (
-    <Screen maxWidth="max-w-6xl">
+    <Screen>
       {showVictory && (
         <VictoryOverlay
-          title="LEXICON MASTER"
+          title="Word search complete"
           xp={200}
           coins={50}
           onNext={handleNextMission}
           onQuit={onBack}
         />
       )}
-      {/* Sticky header so the title never sits on the grid */}
-      <header className="sticky top-0 z-30 -mx-4 sm:-mx-6 px-4 sm:px-6 py-4 bg-[#050810]/80 backdrop-blur-xl border-b border-white/10">
-        <div className="flex justify-between items-center">
-          <button
-            onClick={onBack}
-            className="p-3 bg-slate-900 border border-white/10 rounded-2xl text-white shadow-xl active:scale-90"
-          >
-            <ArrowLeft />
-          </button>
-
-          <div className="text-center">
-            <h2 className="font-display text-2xl sm:text-3xl text-white italic tracking-tighter drop-shadow-2xl leading-none">
-              Word Search Pro
-            </h2>
-            <div className="mt-2 flex items-center justify-center gap-2">
-              <div className="px-3 py-1 bg-indigo-500/10 text-indigo-400 rounded-full text-[8px] font-black uppercase tracking-widest border border-indigo-500/20">
-                Mission {level}
-              </div>
-              <div className="px-3 py-1 bg-emerald-500/10 text-emerald-400 rounded-full text-[8px] font-black uppercase tracking-widest border border-emerald-500/20">
-                {foundWords.length}/{targetWords.length} Words
-              </div>
+      <PlayHeading title="Word Search" backLabel="Back to games" onBack={onBack}
+        progress={`Level ${level}`} status={<span>{foundCount}/{targetCount} found</span>} />
+      {viewState === 'LOADING' ? <p role="status">Loading word search…</p> : (
+        <div className="puzzle-layout">
+          <section className="play-paper puzzle-clue">
+            <div className="play-inline-heading">
+              <h2>Find the words</h2>
+              <InfoTip label="Word Search">Select the letters of a listed word in order. You can spell it forwards or backwards.</InfoTip>
             </div>
-          </div>
+            <ul className="puzzle-words">
+              {targetWords.map(word => (
+                <li key={word} data-found={foundWords.includes(word)}>
+                  {word}{foundWords.includes(word) && <CheckCircle2 size={15} aria-label="Found" />}
+                </li>
+              ))}
+            </ul>
+            {selection.length > 0 && (
+              <button type="button" className="adventure-button" onClick={() => setSelection([])}>Clear selection</button>
+            )}
+          </section>
 
-          <div className="p-3 bg-slate-900 border border-white/10 rounded-2xl text-yellow-400 font-black flex items-center gap-1.5 shadow-xl text-xs sm:text-sm">
-            <Star size={16} className="fill-yellow-400" /> {stats.xp}
+          <div className="puzzle-board" role="group" aria-label="Word search board">
+            <div className="puzzle-grid" style={{ gridTemplateColumns: `repeat(${gridSize}, minmax(0, 1fr))` }}>
+              {grid.map((row, rowIndex) => row.map((cell, columnIndex) => (
+                <button key={`${rowIndex}-${columnIndex}`} type="button" className="puzzle-cell" data-found={cell.found}
+                  aria-label={`${cell.char}, row ${rowIndex + 1}, column ${columnIndex + 1}`}
+                  aria-pressed={selection.some(item => item.r === rowIndex && item.c === columnIndex)}
+                  onClick={() => handleCellClick(rowIndex, columnIndex)}>
+                  {cell.char}
+                </button>
+              )))}
+            </div>
           </div>
         </div>
-      </header>
-
-
-      {/* ✅ PLAY AREA (real content) */}
-      <div className="flex-1 flex flex-col lg:flex-row items-center justify-center p-4 pt-6 gap-4 sm:gap-6 w-full pb-20">
-        {viewState === "LOADING" ? (
-          <div className="text-white/70 font-black text-sm">Loading Word Search…</div>
-        ) : (
-          <>
-            {/* LEFT: Words list */}
-            <div className="w-full lg:w-48 bg-slate-900/50 backdrop-blur-md rounded-2xl border border-white/5 p-3 flex flex-wrap lg:flex-col gap-1.5 justify-center shrink-0">
-              {targetWords.map((word) => {
-                const done = foundWords.includes(word);
-                return (
-                  <div
-                    key={word}
-                    className={`relative px-2.5 py-1.5 rounded-md text-[9px] sm:text-[10px] font-black tracking-tighter transition-all flex items-center justify-between ${done
-                      ? "bg-emerald-500/20 text-emerald-400 opacity-60"
-                      : "bg-slate-800 text-white border border-white/5"
-                      }`}
-                  >
-                    {word}
-                    {done && <CheckCircle2 size={10} className="text-emerald-400 ml-1.5" />}
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* CENTER: Grid */}
-            <div className="relative w-full max-w-[min(90vw,420px)] aspect-square bg-slate-900/60 backdrop-blur-3xl border border-white/5 p-1.5 rounded-2xl shadow-xl overflow-hidden">
-              <div
-                className="grid h-full gap-0.5"
-                style={{ gridTemplateColumns: `repeat(${gridSize}, 1fr)` }}
-              >
-                {grid.map((row, r) =>
-                  row.map((cell, c) => {
-                    const isSelected = selection.some((s) => s.r === r && s.c === c);
-
-                    return (
-                      <button
-                        key={`${r}-${c}`}
-                        onClick={() => handleCellClick(r, c)}
-                        className={`relative flex items-center justify-center rounded font-black transition-all border-b-2 active:translate-y-[1px] active:border-b-0 ${cell.found
-                          ? "bg-emerald-500 border-emerald-700 text-white"
-                          : isSelected
-                            ? "bg-indigo-600 border-indigo-800 text-white"
-                            : "bg-slate-800 border-slate-950 text-white hover:bg-slate-700"
-                          }`}
-                      >
-                        <span className="text-xs sm:text-sm">{cell.char}</span>
-                      </button>
-                    );
-                  })
-                )}
-              </div>
-            </div>
-
-            {/* RIGHT: Small status/help panel (optional but useful) */}
-            <div className="w-full lg:w-48 bg-slate-900/40 p-3 rounded-2xl border border-white/5 shadow-xl shrink-0">
-              <p className="text-[9px] font-black text-slate-500 uppercase tracking-[0.2em] mb-1">
-                Progress
-              </p>
-              <div className="text-white font-black text-base">
-                {foundWords.length}/{targetWords.length}
-              </div>
-              <p className="text-slate-400 text-[9px] font-bold mt-2 leading-tight">
-                Tap letters to select. Find the hidden words.
-              </p>
-            </div>
-          </>
-        )}
-      </div>
+      )}
 
     </Screen>
   );
@@ -787,9 +571,17 @@ const WordSearchGame: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
 const MathGalaxy: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const speakTokenRef = useRef(0);
+  const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stopFeedback = () => {
+    speakTokenRef.current += 1;
+    if (feedbackTimerRef.current) { clearTimeout(feedbackTimerRef.current); feedbackTimerRef.current = null; }
+    AudioService.cancel();
+  };
+  useEffect(() => stopFeedback, []);
   const profile = StorageService.getCurrentProfile();
   const [stats, setStats] = useState<GameStat>(StorageService.getGameStats());
   const [view, setView] = useState<'MAP' | 'PLAYING'>('MAP');
+  const [mapPage, setMapPage] = useState(0);
   const [selectedPlanet, setSelectedPlanet] = useState<MathPlanet | null>(null);
   const [question, setQuestion] = useState<any>(null);
   const [options, setOptions] = useState<any[]>([]);
@@ -1043,8 +835,7 @@ const MathGalaxy: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
     const nextScore = score + 1;
 
-    // stop any queued speech so it doesn't spill over
-    window.speechSynthesis?.cancel();
+    stopFeedback();
 
     if (val === question.ans) {
       AudioService.playEffect("correct");
@@ -1062,7 +853,7 @@ const MathGalaxy: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
       // ✅ mission complete => next stage
       if (nextScore >= missionTarget) {
-        setTimeout(() => {
+        feedbackTimerRef.current = setTimeout(() => {
           const MAX_PLANET_LEVEL = 5;
 
           // reset mission score for next stage
@@ -1125,7 +916,7 @@ const MathGalaxy: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       }
 
       // normal next question (same level)
-      setTimeout(() => {
+      feedbackTimerRef.current = setTimeout(() => {
         setFeedback(null);
         generateMissionQuestion(selectedPlanet, stats.mathLevel || 1);
       }, 400);
@@ -1145,7 +936,7 @@ const MathGalaxy: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       "sarcastic"
     );
 
-    setTimeout(() => setFeedback(null), 900);
+    feedbackTimerRef.current = setTimeout(() => setFeedback(null), 900);
   };
 
 
@@ -1153,71 +944,31 @@ const MathGalaxy: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   // ---------- RENDER ----------
   if (view === "MAP") {
     return (
-      <Screen maxWidth="max-w-6xl">
-        <div className="h-full flex flex-col animate-fade-in bg-[#050810] p-3 overflow-hidden">
-          <header className="flex justify-between items-center mb-4 shrink-0">
-            <button
-              onClick={onBack}
-              className="p-2 sm:p-3 bg-slate-900 border border-white/10 rounded-xl sm:rounded-2xl text-white shadow-xl active:scale-90"
-            >
-              <ArrowLeft size={16} className="sm:w-5 sm:h-5" />
-            </button>
-
-            <div className="text-center">
-              <h2 className="font-display text-2xl sm:text-3xl text-white italic tracking-tight leading-none drop-shadow-md">
-                Math Galaxy
-              </h2>
-            </div>
-
-            <div className="bg-slate-900 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl border border-white/10 shadow-xl flex items-center gap-1.5">
-              <Rocket size={14} className="text-indigo-400 sm:w-4 sm:h-4" />
-              <span className="text-xs sm:text-sm font-bold text-white uppercase tracking-tighter">
-                Level {stats.mathPlanetProgress?.find(p => p.planet === selectedPlanet)?.level ?? 1}
-              </span>
-            </div>
-          </header>
-
-          {/* Compact grid: no forced scroll */}
-          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 max-w-5xl mx-auto w-full mb-10">
-            {PLANET_DATA.map((planet) => {
-              const isUnlocked =
-                stats.mathPlanetProgress?.find((p) => p.planet === planet.id)?.unlocked ?? false;
-
-              return (
-                <button
-                  key={planet.id}
-                  // keep clickable even if locked (as you were doing)
-                  disabled={false}
-                  onClick={() => startPlanet(planet.id)}
-                  className={`group relative p-3 sm:p-4 rounded-[1.5rem] border transition-all flex flex-col items-center text-center overflow-hidden shadow-lg ${isUnlocked
-                    ? "bg-slate-900 border-white/10 hover:border-indigo-500 hover:-translate-y-1"
-                    : "bg-slate-950 border-slate-900 opacity-40 grayscale"
-                    }`}
-                >
-                  <div
-                    className={`text-3xl sm:text-4xl mb-2 group-hover:scale-110 transition-transform duration-500 ${isUnlocked ? "drop-shadow-[0_0_15px_rgba(99,102,241,0.25)]" : ""
-                      }`}
-                  >
-                    <planet.icon size={28} className={isUnlocked ? "text-indigo-400" : "text-slate-700"} />
-                  </div>
-
-                  <h3 className="text-xs sm:text-sm font-black text-white uppercase italic tracking-tight leading-none mb-1">
-                    {planet.label}
-                  </h3>
-
-                  <p className="text-slate-500 font-bold text-[8px] uppercase tracking-widest leading-tight">
-                    {planet.desc}
-                  </p>
-
-                  {!isUnlocked && (
-                    <Lock className="absolute top-3 right-3 text-slate-700" size={14} />
-                  )}
-                </button>
-              );
-            })}
-          </div>
+      <section className="adventure-page" aria-labelledby="math-galaxy-heading">
+        <div className="adventure-page-heading">
+          <button type="button" className="adventure-icon" onClick={onBack} aria-label="Back to games">
+            <ArrowLeft size={20} aria-hidden="true" />
+          </button>
+          <h1 id="math-galaxy-heading" className="adventure-page-title">Math Galaxy</h1>
+          <span>Level {stats.mathPlanetProgress?.find(p => p.planet === selectedPlanet)?.level ?? 1}</span>
         </div>
-      </Screen>
+        <PaginatedItems items={PLANET_DATA} pageSize={6} label="Math Galaxy" initialPage={mapPage} onPageChange={setMapPage}>
+          {planets => (
+            <div className="adventure-card-grid">
+              {planets.map(planet => {
+                const unlocked = stats.mathPlanetProgress?.some(progress => progress.planet === planet.id && progress.unlocked);
+                return (
+                  <button key={planet.id} type="button" className="adventure-destination" onClick={() => startPlanet(planet.id)}>
+                    <span className="adventure-destination-icon"><planet.icon size={26} aria-hidden="true" /></span>
+                    <strong>{planet.label}</strong>
+                    {!unlocked && <span className="adventure-destination-status"><Lock size={14} aria-hidden="true" /> Locked</span>}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </PaginatedItems>
+      </section>
     );
   }
 
@@ -1225,7 +976,7 @@ const MathGalaxy: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     // If something tries to enter PLAYING without a planet/question ready, show a safe screen (not blank)
     if (!selectedPlanet || !question || !options?.length) {
       return (
-        <Screen maxWidth="max-w-6xl" center>
+        <Screen center>
           <div className="text-white font-bold text-sm opacity-70">Loading Math Galaxy...</div>
         </Screen>
       );
@@ -1234,12 +985,13 @@ const MathGalaxy: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const planetMeta = PLANET_DATA.find((p) => p.id === selectedPlanet);
 
     return (
-      <Screen maxWidth="max-w-6xl">
+      <Screen>
         {showVictory && (
-          <VictoryOverlay
-            title="MISSION COMPLETE"
-            xp={200}
-            coins={50}
+          <ActivityResult
+            title="Mission complete"
+            stats={[{ label: 'Correct', value: missionTarget }]}
+            nextLabel="Continue"
+            exitLabel="Back to planets"
             onNext={() => {
               setShowVictory(false);
               setFeedback(null);
@@ -1275,7 +1027,8 @@ const MathGalaxy: React.FC<{ onBack: () => void }> = ({ onBack }) => {
               // continue same planet
               generateMissionQuestion(selectedPlanet!, current.level ?? 1);
             }}
-            onQuit={() => {
+            onExit={() => {
+              stopFeedback();
               setShowVictory(false);
               setFeedback(null);
               setSelectedPlanet(null);
@@ -1285,72 +1038,31 @@ const MathGalaxy: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         )}
 
 
-        <div className="h-full flex flex-col animate-fade-in bg-[#050810] p-3 overflow-hidden">
-          <header className="flex justify-between items-center mb-4 shrink-0">
-            {/* Back to MAP (so you can pick another planet) */}
-            <button
-              onClick={() => {
-                setView("MAP");
-                setSelectedPlanet(null);
-                setFeedback(null);
-                setShowVictory(false);
-              }}
-              className="p-2 sm:p-3 bg-slate-900 border border-white/10 rounded-xl sm:rounded-2xl text-white shadow-xl active:scale-90"
-            >
-              <ArrowLeft size={16} className="sm:w-5 sm:h-5" />
-            </button>
-
-            <div className="text-center">
-              <h2 className="font-display text-xl sm:text-2xl text-white italic tracking-tight leading-none drop-shadow-md">
-                {planetMeta?.label || "Math Galaxy"}
-              </h2>
-              <p className="text-slate-400 text-[9px] font-bold uppercase tracking-widest mt-1">
-                Score {score}/{missionTarget}
-              </p>
-            </div>
-
-            <div className="bg-slate-900 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl border border-white/10 shadow-xl flex items-center gap-1.5">
-              <Rocket size={14} className="text-indigo-400 sm:w-4 sm:h-4" />
-              <span className="text-xs sm:text-sm font-bold text-white uppercase tracking-tighter">
-                Level {stats.mathPlanetProgress?.find(p => p.planet === selectedPlanet)?.level ?? 1}
-
-              </span>
-            </div>
-          </header>
-
-          {/* Question panel */}
-          <div className="flex-1 flex flex-col items-center justify-center gap-4 pb-10">
-            <div className="w-full max-w-xl bg-slate-900/50 border border-white/10 rounded-[1.5rem] p-4 text-center shadow-xl">
-              <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-slate-400 mb-1">
-                Solve this
-              </p>
-
-              <div className="text-3xl sm:text-4xl font-black text-white italic tracking-tight drop-shadow-lg">
-                {question.text}
-              </div>
-
-              {feedback && (
-                <div
-                  className={`mt-2 text-[10px] font-black uppercase tracking-[0.2em] ${feedback.type === "CORRECT" ? "text-emerald-400" : "text-rose-400"
-                    }`}
-                >
-                  {feedback.msg}
-                </div>
-              )}
-            </div>
-
-            {/* Options */}
-            <div className="w-full max-w-xl grid grid-cols-2 gap-2">
-              {options.map((opt: number) => (
-                <button
-                  key={opt}
-                  onClick={() => handleAnswer(opt)}
-                  className="bg-slate-900/70 border-b-2 border-slate-950 hover:bg-indigo-600 hover:border-indigo-800 transition-all active:translate-y-[1px] active:border-b-0 rounded-xl py-3 text-white font-black text-base sm:text-lg"
-                >
-                  {opt}
+        <div className="play-page-compact">
+          <PlayHeading title={planetMeta?.label || 'Math Galaxy'} backLabel="Back to planets"
+            onBack={() => {
+              stopFeedback();
+              setView('MAP');
+              setSelectedPlanet(null);
+              setFeedback(null);
+              setShowVictory(false);
+            }}
+            progress={`Level ${stats.mathPlanetProgress?.find(item => item.planet === selectedPlanet)?.level ?? 1}`}
+            status={<span>{score}/{missionTarget} correct</span>}
+          />
+          <div className="play-paper">
+            <h2 className="play-question">{question.text}</h2>
+            <div className="play-answers play-answers-paired">
+              {options.map(option => (
+                <button key={option} type="button" className="play-option" aria-disabled={Boolean(feedback)}
+                  data-result={feedback?.type === 'CORRECT' && option === question.ans ? 'correct' : undefined} onClick={() => handleAnswer(option)}>
+                  <span>{option}</span>
                 </button>
               ))}
             </div>
+            {feedback && <p className="play-feedback" role="status" data-result={feedback.type === 'CORRECT' ? 'correct' : 'wrong'}>
+              {feedback.type === 'CORRECT' ? 'Correct!' : 'Try again'}
+            </p>}
           </div>
         </div>
       </Screen>
@@ -1358,7 +1070,7 @@ const MathGalaxy: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   }
 
   return (
-    <Screen maxWidth="max-w-6xl" center>
+    <Screen center>
       <div className="text-white font-bold text-sm opacity-70">Loading Math Galaxy...</div>
     </Screen>
   );
@@ -1368,31 +1080,48 @@ const EmojiRiddle: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [solved, setSolved] = useState(0);
   const [showVictory, setShowVictory] = useState(false);
+  const [tryAgain, setTryAgain] = useState(false);
   const puzzles = [{ emoji: "🦁👑", ans: "LION KING" }, { emoji: "🕸️🕷️👨", ans: "SPIDER MAN" }, { emoji: "🐠🔍", ans: "FINDING NEMO" }, { emoji: "❄️👸", ans: "FROZEN" }];
   const handleCorrect = () => {
+    setTryAgain(false);
     AudioService.playEffect('correct');
     const next = solved + 1; setSolved(next); AudioService.speak("Correct! You're a movie buff!", 'excited');
     if (next >= puzzles.length) setShowVictory(true); else setCurrentIndex(currentIndex + 1);
   };
   return (
-    <Screen maxWidth="max-w-md" center>
-      {showVictory && <VictoryOverlay title="BRAIN MASTER" xp={50} coins={10} onNext={() => { setSolved(0); setCurrentIndex(0); setShowVictory(false); }} onQuit={onBack} />}
-      <button onClick={onBack} className="absolute top-8 left-8 p-4 bg-slate-900 rounded-2xl text-white border border-white/10 shadow-xl active:scale-90"><ArrowLeft /></button>
-      <div className="bg-slate-900/50 backdrop-blur-3xl border-2 border-white/5 p-8 sm:p-12 rounded-[4rem] text-center shadow-2xl max-w-sm w-full my-12 shrink-0">
-        <div className="text-6xl sm:text-8xl mb-8 sm:mb-12 drop-shadow-2xl animate-float">{puzzles[currentIndex].emoji}</div>
-        <div className="grid gap-4">
-          {[puzzles[currentIndex].ans, "TOY STORY", "CARS"].sort().map((opt, i) => (
-            <button key={i} onClick={() => opt === puzzles[currentIndex].ans ? handleCorrect() : AudioService.playEffect('wrong')} className="bg-slate-800 p-6 rounded-3xl text-white font-black text-xl uppercase italic border-b-8 border-slate-950 hover:bg-indigo-600 transition-all active:translate-y-1">
-              {opt}
+    <Screen center>
+      <PlayHeading title="Emoji Riddle" backLabel="Back to games" onBack={onBack}
+        progress={`Riddle ${currentIndex + 1}/${puzzles.length}`} />
+      {showVictory && <ActivityResult title="Riddles solved" stats={[{ label: 'Solved', value: `${solved}/${puzzles.length}` }]}
+        nextLabel="Play again" exitLabel="Back to games"
+        onNext={() => { setSolved(0); setCurrentIndex(0); setShowVictory(false); }} onExit={onBack} />}
+      <div className="play-paper">
+        <p className="play-riddle">{puzzles[currentIndex].emoji}</p>
+        <div className="play-answers">
+          {[puzzles[currentIndex].ans, 'TOY STORY', 'CARS'].sort().map(option => (
+            <button type="button" key={option} className="play-option"
+              onClick={() => {
+                if (option === puzzles[currentIndex].ans) handleCorrect();
+                else { setTryAgain(true); AudioService.playEffect('wrong'); }
+              }}>
+              <span>{option}</span>
             </button>
           ))}
         </div>
+        {tryAgain && <p className="play-feedback" role="status" data-result="wrong">Try again</p>}
       </div>
     </Screen>
   );
 };
 
-type EnglishMissionMode = 'DAILY' | 'VOCAB' | 'SPELL' | 'READ';
+const englishRewards = {
+  VOCAB: { xp: 180, coins: 45 },
+  SPELL: { xp: 200, coins: 50 },
+  READ: { xp: 220, coins: 60 },
+};
+
+type EnglishPractice = keyof typeof englishRewards;
+type EnglishMissionMode = 'DAILY' | EnglishPractice;
 
 type EnglishWord = {
   word: string;
@@ -1464,6 +1193,7 @@ const EnglishLearningQuest: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const [stats, setStats] = useState<GameStat>(StorageService.getGameStats());
   const [mode, setMode] = useState<EnglishMissionMode>('DAILY');
   const [activeWord, setActiveWord] = useState(() => shuffle(ENGLISH_WORD_BANK)[0]);
+  const vocabOptions = useMemo(() => shuffle(activeWord.options), [activeWord]);
   const [passage, setPassage] = useState(() => shuffle(READING_PASSAGES)[0]);
   const [spellInput, setSpellInput] = useState('');
   const [score, setScore] = useState(0);
@@ -1474,7 +1204,8 @@ const EnglishLearningQuest: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const [missionAttempts, setMissionAttempts] = useState(0);
   const wordLevel = stats.wordQuestProgress?.level || 1;
 
-  const awardEnglishXp = (xp: number, coins: number, modeType: 'VOCAB' | 'SPELL' | 'READ' | 'AI', words: string[], summary: string) => {
+  const awardEnglishXp = (modeType: EnglishPractice, words: string[], summary: string) => {
+    const { xp, coins } = englishRewards[modeType];
     const attempts = Math.max(missionAttempts + 1, score + 1, 1);
     const finalScore = modeType === 'READ' ? Math.max(score + 1, 2) : Math.max(score + 1, 3);
     const nextStats: GameStat = {
@@ -1539,7 +1270,7 @@ const EnglishLearningQuest: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       AudioService.playEffect('correct');
       AudioService.speak(`Correct. ${activeWord.word} means ${activeWord.meaning}.`);
       if (score + 1 >= 3) {
-        awardEnglishXp(180, 45, 'VOCAB', [activeWord.word], 'Completed Vocabulary Quest practice.');
+        awardEnglishXp('VOCAB', [activeWord.word], 'Completed Vocabulary Quest practice.');
         setShowVictory(true);
       } else {
         setTimeout(nextWord, 900);
@@ -1560,7 +1291,7 @@ const EnglishLearningQuest: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       AudioService.playEffect('correct');
       AudioService.speak('Spelling star!');
       if (score + 1 >= 3) {
-        awardEnglishXp(200, 50, 'SPELL', [activeWord.word], 'Completed Spelling Bee practice.');
+        awardEnglishXp('SPELL', [activeWord.word], 'Completed Spelling Bee practice.');
         setShowVictory(true);
       } else {
         setTimeout(nextWord, 700);
@@ -1580,7 +1311,7 @@ const EnglishLearningQuest: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       AudioService.playEffect('correct');
       AudioService.speak('Great reading detective work!');
       if (score + 1 >= 2) {
-        awardEnglishXp(220, 60, 'READ', [passage.title], 'Completed Reading Coach comprehension practice.');
+        awardEnglishXp('READ', [passage.title], 'Completed Reading Coach comprehension practice.');
         setShowVictory(true);
       } else {
         setPassage(shuffle(READING_PASSAGES)[0]);
@@ -1595,14 +1326,13 @@ const EnglishLearningQuest: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     if (mode === 'VOCAB') {
       return (
         <div className="space-y-4">
-          <div className="text-center">
-            <p className="text-[10px] font-black text-emerald-300 uppercase tracking-[0.25em]">Vocabulary Quest</p>
-            <h3 className="text-5xl font-display text-white italic">{activeWord.word}</h3>
-            <p className="text-slate-300 mt-2">{activeWord.sentence}</p>
+          <div>
+            <h2 className="play-question">{activeWord.word}</h2>
+            <p>{activeWord.sentence}</p>
           </div>
-          <div className="grid sm:grid-cols-2 gap-2">
-            {shuffle(activeWord.options).map(choice => (
-              <button key={choice} onClick={() => handleVocabAnswer(choice)} className="bg-slate-800 hover:bg-emerald-600 border-b-4 border-slate-950 rounded-2xl p-4 text-white font-black active:translate-y-1 active:border-b-0">
+          <div className="play-answers">
+            {vocabOptions.map(choice => (
+              <button key={choice} onClick={() => handleVocabAnswer(choice)} className="play-option">
                 {choice}
               </button>
             ))}
@@ -1614,13 +1344,13 @@ const EnglishLearningQuest: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     if (mode === 'SPELL') {
       return (
         <div className="space-y-5 text-center">
-          <p className="text-[10px] font-black text-amber-300 uppercase tracking-[0.25em]">Spelling Bee Arena</p>
-          <button onClick={() => AudioService.speak(activeWord.word)} className="mx-auto bg-amber-500 text-slate-950 px-5 py-3 rounded-full font-black flex items-center gap-2">
-            <Volume2 size={18} /> Hear Word
+          <h2 className="play-question">Spelling Bee</h2>
+          <button onClick={() => AudioService.speak(activeWord.word)} className="adventure-button">
+            <Volume2 size={18} aria-hidden="true" /> Hear word
           </button>
-          <p className="text-slate-300">{activeWord.meaning}</p>
-          <input value={spellInput} onChange={e => setSpellInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleSpellSubmit()} autoFocus className="w-full bg-slate-950 border-2 border-slate-700 focus:border-amber-400 rounded-2xl p-5 text-center text-3xl text-white font-black outline-none" placeholder="type word" />
-          <button onClick={handleSpellSubmit} className="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-2xl py-4 font-black">Check Spelling</button>
+          <p >{activeWord.meaning}</p>
+          <input value={spellInput} onChange={e => setSpellInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && handleSpellSubmit()} autoFocus className="play-input" aria-label="Spelling answer" placeholder="Type the word" />
+          <button onClick={handleSpellSubmit} className="adventure-button adventure-button-primary">Check spelling</button>
         </div>
       );
     }
@@ -1629,17 +1359,16 @@ const EnglishLearningQuest: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       return (
         <div className="space-y-4">
           <div>
-            <p className="text-[10px] font-black text-sky-300 uppercase tracking-[0.25em]">Reading Coach</p>
-            <h3 className="text-3xl font-display text-white italic">{passage.title}</h3>
-            <p className="text-slate-200 bg-slate-950/60 rounded-2xl p-4 leading-relaxed mt-3">{passage.passage}</p>
+            <h2 className="play-question">{passage.title}</h2>
+            <p className="reading-passage">{passage.passage}</p>
           </div>
-          <button onClick={() => AudioService.speak(passage.passage)} className="bg-sky-500/20 text-sky-200 px-4 py-2 rounded-xl font-bold flex items-center gap-2">
+          <button onClick={() => AudioService.speak(passage.passage)} className="adventure-button">
             <Volume2 size={16} /> Read aloud
           </button>
-          <p className="text-white font-black">{passage.question}</p>
+          <p className="font-bold">{passage.question}</p>
           <div className="grid gap-2">
             {passage.options.map((opt, idx) => (
-              <button key={opt} onClick={() => handleReadingAnswer(idx)} className="text-left bg-slate-800 hover:bg-sky-600 rounded-xl p-3 text-white font-bold">
+              <button key={opt} onClick={() => handleReadingAnswer(idx)} className="play-option">
                 {opt}
               </button>
             ))}
@@ -1650,41 +1379,35 @@ const EnglishLearningQuest: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
     return (
       <div className="space-y-5">
-        <div className="grid sm:grid-cols-3 gap-3">
-          <button onClick={() => { setMode('VOCAB'); setScore(0); setMissionAttempts(0); nextWord(); }} className="bg-emerald-600/20 border border-emerald-400/30 rounded-3xl p-5 text-left hover:bg-emerald-600/30">
-            <Languages className="text-emerald-300 mb-3" />
-            <h3 className="font-black text-white">Vocabulary Quest</h3>
-            <p className="text-xs text-slate-300 mt-1">Meaning, context, and sentence power.</p>
+        <div className="english-choices">
+          <button type="button" className="adventure-button" onClick={() => { setMode('VOCAB'); setScore(0); setMissionAttempts(0); nextWord(); }}>
+            <Languages size={20} aria-hidden="true" /> Vocabulary Quest
           </button>
-          <button onClick={() => { setMode('SPELL'); setScore(0); setMissionAttempts(0); nextWord(); }} className="bg-amber-600/20 border border-amber-400/30 rounded-3xl p-5 text-left hover:bg-amber-600/30">
-            <Keyboard className="text-amber-300 mb-3" />
-            <h3 className="font-black text-white">Spelling Bee</h3>
-            <p className="text-xs text-slate-300 mt-1">Hear words and spell them correctly.</p>
+          <button type="button" className="adventure-button" onClick={() => { setMode('SPELL'); setScore(0); setMissionAttempts(0); nextWord(); }}>
+            <Keyboard size={20} aria-hidden="true" /> Spelling Bee
           </button>
-          <button onClick={() => { setMode('READ'); setScore(0); setMissionAttempts(0); setPassage(shuffle(READING_PASSAGES)[0]); }} className="bg-sky-600/20 border border-sky-400/30 rounded-3xl p-5 text-left hover:bg-sky-600/30">
-            <BookOpen className="text-sky-300 mb-3" />
-            <h3 className="font-black text-white">Reading Coach</h3>
-            <p className="text-xs text-slate-300 mt-1">Read, listen, and answer comprehension.</p>
+          <button type="button" className="adventure-button" onClick={() => { setMode('READ'); setScore(0); setMissionAttempts(0); setPassage(shuffle(READING_PASSAGES)[0]); }}>
+            <BookOpen size={20} aria-hidden="true" /> Reading Coach
           </button>
         </div>
 
-        <div className="bg-indigo-600/10 border border-indigo-400/20 rounded-3xl p-5">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-[10px] font-black text-indigo-300 uppercase tracking-[0.25em]">AI Daily Path</p>
-              <h3 className="font-black text-white text-xl">Personal English Coach</h3>
-              <p className="text-slate-300 text-sm">Generate age-aware English questions for vocabulary, spelling, and comprehension.</p>
+        <div>
+          <div className="english-coach">
+            <div className="play-inline-heading">
+              <h2>English coach</h2>
+              <InfoTip label="English coach">Generate questions for the learner’s age and reading level.</InfoTip>
             </div>
-            <button onClick={startAiMission} disabled={aiLoading} className="bg-indigo-500 hover:bg-indigo-400 disabled:opacity-60 text-white px-4 py-3 rounded-2xl font-black flex items-center gap-2">
-              {aiLoading ? <Loader2 className="animate-spin" /> : <Wand2 />} AI Mission
+            <button type="button" onClick={startAiMission} disabled={aiLoading} className="adventure-button adventure-button-primary">
+              {aiLoading ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <Wand2 size={18} aria-hidden="true" />}
+              {aiLoading ? 'Writing…' : 'Generate mission'}
             </button>
           </div>
           {aiQuestions.length > 0 && (
             <div className="grid gap-2 mt-4">
               {aiQuestions.map((q, idx) => (
-                <div key={`${q.question}-${idx}`} className="bg-slate-950/50 rounded-2xl p-3">
-                  <p className="text-white font-bold">{idx + 1}. {q.question}</p>
-                  <p className="text-xs text-indigo-200 mt-1">{Array.isArray(q.options) ? q.options.join(' • ') : 'Think, answer, and explain why.'}</p>
+                <div key={`${q.question}-${idx}`} className="reading-passage">
+                  <p className="font-bold">{idx + 1}. {q.question}</p>
+                  <p className="text-sm mt-1">{Array.isArray(q.options) ? q.options.join(' • ') : 'Think, answer, and explain why.'}</p>
                 </div>
               ))}
             </div>
@@ -1695,13 +1418,12 @@ const EnglishLearningQuest: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   };
 
   return (
-    <Screen maxWidth="max-w-5xl">
-      {showVictory && (
+    <Screen>
+      {showVictory && mode !== 'DAILY' && (
         <VictoryOverlay
-          title="ENGLISH HERO"
-          xp={220}
-          coins={60}
-          badge={wordLevel >= 2 ? 'English Explorer' : undefined}
+          title="English quest complete"
+          {...englishRewards[mode]}
+          badge={stats.badges.includes('English Explorer') ? 'English Explorer' : undefined}
           onNext={() => {
             setShowVictory(false);
             setMode('DAILY');
@@ -1712,23 +1434,15 @@ const EnglishLearningQuest: React.FC<{ onBack: () => void }> = ({ onBack }) => {
           onQuit={onBack}
         />
       )}
-      <header className="flex justify-between items-center mb-5">
-        <button onClick={onBack} className="p-3 bg-slate-900 border border-white/10 rounded-2xl text-white shadow-xl active:scale-90">
-          <ArrowLeft />
-        </button>
-        <div className="text-center">
-          <h2 className="font-display text-3xl sm:text-4xl text-white italic tracking-tight">English Quest AI</h2>
-          <p className="text-slate-400 text-xs font-bold uppercase tracking-widest">Level {wordLevel} • Score {score}</p>
-        </div>
-        <button onClick={() => { setMode('DAILY'); setFeedback(''); }} className="p-3 bg-slate-900 border border-white/10 rounded-2xl text-indigo-300 shadow-xl">
-          <Home size={18} />
-        </button>
-      </header>
+      <PlayHeading title="English Quest AI" backLabel="Back to games" onBack={onBack}
+        progress={`Level ${wordLevel}`} status={<span>{score} correct</span>}
+        action={mode !== 'DAILY' && <button type="button" className="adventure-icon" aria-label="English quest menu"
+          onClick={() => { setMode('DAILY'); setFeedback(''); }}><Home size={19} aria-hidden="true" /></button>} />
 
-      <div className="bg-slate-900/70 border border-white/10 rounded-[2rem] p-5 sm:p-7 shadow-2xl">
+      <div className="play-paper english-mission">
         {renderMission()}
         {feedback && (
-          <div className="mt-5 bg-slate-950/70 border border-white/10 rounded-2xl p-4 text-center text-sm font-bold text-amber-200">
+          <div className="play-feedback" role="status">
             {feedback}
           </div>
         )}
@@ -1745,53 +1459,28 @@ const GamesPage: React.FC = () => {
   if (activeGame === 'CROSSWORD') return <CrosswordPro onBack={() => setActiveGame(null)} />;
   if (activeGame === 'MOUNTAIN') return <MultiplicationMountain onQuit={() => setActiveGame(null)} onComplete={() => setActiveGame(null)} />;
   if (activeGame === 'ENGLISH') return <EnglishLearningQuest onBack={() => setActiveGame(null)} />;
+  const games = [
+    { id: 'ENGLISH', icon: BookOpen, title: 'English Quest AI' },
+    { id: 'MATH', icon: Orbit, title: 'Math Galaxy' },
+    { id: 'MOUNTAIN', icon: Mountain, title: 'Multiplication Mountain' },
+    { id: 'SEARCH', icon: Search, title: 'Word Search' },
+    { id: 'CROSSWORD', icon: Grid, title: 'Crossword Pro' },
+    { id: 'GUESS', icon: Smile, title: 'Emoji Riddle' },
+  ] as const;
   return (
-    <div className="w-full px-4 sm:px-6 pt-6 pb-10 animate-fade-in mx-auto max-w-5xl">
-      <div className="text-center mb-6">
-        <h2 className="font-display text-3xl sm:text-5xl text-white italic tracking-tight drop-shadow-xl mb-1">Arcade Zone</h2>
-        <p className="text-slate-400 text-sm font-medium tracking-tight">Level up and earn Star Treasures!</p>
+    <section className="adventure-page" aria-labelledby="games-heading">
+      <h1 id="games-heading" className="adventure-page-title">Arcade Zone</h1>
+      <div className="adventure-card-grid">
+        {games.map(({ id, icon: Icon, title }) => (
+          <button key={id} type="button" className="adventure-destination" onClick={() => setActiveGame(id)}>
+            <span className="adventure-destination-icon"><Icon size={26} aria-hidden="true" /></span>
+            <strong>{title}</strong>
+          </button>
+        ))}
       </div>
-                <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 w-full">
-        <GameCard onClick={() => setActiveGame('ENGLISH')} icon="📚" title="English Quest AI" tag="AI Reading" color="from-sky-600 to-indigo-700" />
-        <GameCard onClick={() => setActiveGame('MATH')} icon="🌌" title="Math Galaxy" tag="Logic" color="from-indigo-600 to-blue-700" />
-        <GameCard onClick={() => setActiveGame('MOUNTAIN')} icon="🏔️" title="Multiplication Mountain" tag="Math" color="from-amber-600 to-orange-700" />
-        <GameCard onClick={() => setActiveGame('SEARCH')} icon="🧩" title="Word Search" tag="Reading" color="from-emerald-600 to-teal-700" />
-        <GameCard onClick={() => setActiveGame('CROSSWORD')} icon="⌨️" title="Crossword Pro" tag="Spelling" color="from-purple-600 to-violet-700" />
-        <GameCard onClick={() => setActiveGame('GUESS')} icon="🧠" title="Emoji Riddle" tag="Brain" color="from-pink-600 to-rose-700" />
-      </div>
-    </div>
+    </section>
   );
 };
-
-type GameCardProps = {
-  icon: React.ReactNode;
-  title: string;
-  tag: string;
-  color: string;
-  onClick: () => void;
-};
-
-
-const GameCard: React.FC<GameCardProps> = ({ icon, title, tag, color, onClick }) => (
-  <button
-    onClick={onClick}
-    className="group relative bg-slate-900/70 backdrop-blur-xl p-4 sm:p-6 rounded-[1.5rem] border border-white/10 hover:border-indigo-500/50 transition-all hover:-translate-y-1 overflow-visible flex flex-col items-center shadow-lg active:scale-95"
-  >
-    <div className={`absolute inset-0 rounded-[1.5rem] bg-gradient-to-br ${color} opacity-[0.06] group-hover:opacity-[0.12] transition-opacity`} />
-
-    <div className="relative text-4xl sm:text-5xl mb-3 group-hover:scale-110 transition-transform duration-300 leading-none select-none">
-      {icon}
-    </div>
-
-    <h3 className="relative text-sm sm:text-base font-black text-white uppercase italic tracking-tight mb-1.5 text-center leading-tight">
-      {title}
-    </h3>
-
-    <p className="relative text-indigo-300 font-bold text-[8px] sm:text-[9px] uppercase tracking-widest bg-indigo-400/10 px-2 py-0.5 rounded-full border border-indigo-400/20">
-      {tag} Challenge
-    </p>
-  </button>
-);
 
 // --- MULTIPLICATION MOUNTAIN (Enhanced with endless Summit Challenge) ---
 
@@ -1907,243 +1596,94 @@ const MultiplicationMountain: React.FC<{
     }
   };
 
-  const handleSummitSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!question) return;
-    if (parseInt(answer) === question.answer) {
-      const newScore = summitScore + 1;
-      const newStreak = streak + 1;
-      setSummitScore(newScore);
-      setStreak(newStreak);
-      if (newStreak > bestStreak) setBestStreak(newStreak);
-      markMathAnswered(question.hash);
-      setFeedback(loc === 'de' ? 'Richtig! ⚡' : 'Correct! ⚡');
-      AudioService.playEffect('correct');
+  const mountainTitle = loc === 'de' ? 'Multiplikationsberg' : 'Multiplication Mountain';
+  const gamesBack = loc === 'de' ? 'Zu den Spielen' : 'Back to games';
 
-      if (newStreak % 10 === 0) {
-        AudioService.speak(
-          loc === 'de' ? `Wahnsinn! ${newStreak}er Serie! Unaufhaltbar!` : `Insane! ${newStreak} streak! Unstoppable!`,
-          'excited'
-        );
-      }
-
-      setTimeout(() => nextSummitQuestion(newScore), 500);
-    } else {
-      const newLives = summitLives - 1;
-      setSummitLives(newLives);
-      setStreak(0);
-      setShake(true);
-      setFeedback(loc === 'de' ? `Falsch! ${question.answer} war richtig.` : `Wrong! ${question.answer} was correct.`);
-      AudioService.playEffect('wrong');
-      setTimeout(() => setShake(false), 500);
-
-      if (newLives <= 0) {
-        saveSummitHighScore(summitScore);
-        setSummitGameOver(true);
-        AudioService.speak(
-          loc === 'de' ? `Gipfel-Herausforderung vorbei! Punkte: ${summitScore}` : `Summit Challenge over! Score: ${summitScore}`,
-          'sarcastic'
-        );
-      } else {
-        setTimeout(() => nextSummitQuestion(summitScore), 1000);
-      }
-    }
-  };
-
-  // ─── MENU ───
   if (mode === 'MENU') {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[500px] p-6 bg-slate-900 rounded-3xl border-4 border-slate-800 shadow-2xl relative overflow-hidden mx-auto max-w-xl my-10">
-        <button onClick={onQuit} className="absolute top-4 right-4 p-2 text-slate-500 hover:text-white transition-colors">
-          <X size={24} />
-        </button>
-
-        <div className="text-6xl mb-4">🏔️</div>
-        <h2 className="font-display text-3xl text-white italic tracking-tighter mb-2">
-          {loc === 'de' ? 'Multiplikations-Berg' : 'Multiplication Mountain'}
-        </h2>
-        <p className="text-slate-400 text-xs font-bold uppercase tracking-widest mb-8">
-          {progress.completed
-            ? (loc === 'de' ? 'Berg bezwungen! Gipfel-Rekord: ' : 'Mountain conquered! Summit record: ') + progress.summitHighScore
-            : (loc === 'de' ? 'Lager ' : 'Camp ') + progress.stage + '/5'}
-        </p>
-
-        <div className="flex flex-col gap-3 w-full max-w-xs">
-          <button
-            onClick={startClimb}
-            className="w-full py-4 text-white font-black text-lg rounded-xl shadow-[0_4px_0_rgb(5,46,22)] active:translate-y-1 active:shadow-none transition-all uppercase italic tracking-tighter bg-gradient-to-r from-emerald-600 to-green-700 hover:from-emerald-500 hover:to-green-600 border border-emerald-400/30"
-          >
-            {loc === 'de' ? '⛺ Berg besteigen' : '⛺ Climb the Mountain'}
-          </button>
-
-          {progress.completed && (
-            <button
-              onClick={startSummit}
-              className="w-full py-4 text-white font-black text-lg rounded-xl shadow-[0_4px_0_rgb(120,53,15)] active:translate-y-1 active:shadow-none transition-all uppercase italic tracking-tighter bg-gradient-to-r from-amber-600 to-orange-700 hover:from-amber-500 hover:to-orange-600 border border-amber-400/30"
-            >
-              {loc === 'de' ? '⚡ Gipfel-Herausforderung' : '⚡ Summit Challenge'}
+      <Screen center>
+        <PlayHeading title={mountainTitle} backLabel={gamesBack} onBack={onQuit} />
+        <div className="play-paper mountain-menu">
+          <span className="activity-result-icon"><Mountain size={36} aria-hidden="true" /></span>
+          <h2 className="play-question">{progress.completed
+            ? (loc === 'de' ? 'Rekord' : 'Summit best') + ` ${progress.summitHighScore}`
+            : MOUNTAIN_CAMPS[Math.min(progress.stage - 1, 4)]?.name[loc]}</h2>
+          <div className="play-answers">
+            <button type="button" className="adventure-button adventure-button-primary" onClick={startClimb}>
+              {loc === 'de' ? 'Berg besteigen' : 'Climb the mountain'}
             </button>
-          )}
-
-          {!progress.completed && (
-            <p className="text-center text-[10px] text-slate-500 font-bold mt-2">
-              {loc === 'de' ? 'Bezwinge den Berg, um die endlose Gipfel-Herausforderung freizuschalten!' : 'Conquer the mountain to unlock the endless Summit Challenge!'}
-            </p>
-          )}
+            {progress.completed && (
+              <button type="button" className="adventure-button" onClick={startSummit}>
+                {loc === 'de' ? 'Gipfel-Herausforderung' : 'Summit challenge'}
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      </Screen>
     );
   }
 
   // ─── VICTORY (Climb complete) ───
   if (showVictory) {
     return (
-      <VictoryOverlay
-        title={loc === 'de' ? 'Berg Bezwungen!' : 'Mountain Conqueror!'}
-        xp={500}
-        coins={250}
-        badge="Summit Master"
+      <ActivityResult
+        title={loc === 'de' ? 'Berg bezwungen' : 'Mountain climbed'}
+        icon={Mountain}
+        stats={[{ label: loc === 'de' ? 'Lager' : 'Camps', value: '5/5' }]}
+        badge={loc === 'de' ? 'Gipfel freigeschaltet' : 'Summit unlocked'}
+        nextLabel={loc === 'de' ? 'Weiter' : 'Continue'}
+        exitLabel={gamesBack}
         onNext={() => {
           onComplete(500, 250);
           setMode('MENU');
           setShowVictory(false);
         }}
-        onQuit={onQuit}
+        onExit={onQuit}
       />
     );
   }
 
-  // ─── SUMMIT GAME OVER ───
   if (summitGameOver) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[500px] p-6 bg-slate-900 rounded-3xl border-4 border-slate-800 shadow-2xl relative overflow-hidden mx-auto max-w-xl my-10">
-        <button onClick={onQuit} className="absolute top-4 right-4 p-2 text-slate-500 hover:text-white transition-colors">
-          <X size={24} />
-        </button>
-
-        <div className="text-6xl mb-4">⚡</div>
-        <h2 className="font-display text-3xl text-amber-400 italic tracking-tighter mb-2">
-          {loc === 'de' ? 'Gipfel-Herausforderung Vorbei!' : 'Summit Challenge Over!'}
-        </h2>
-
-        <div className="grid grid-cols-2 gap-3 w-full max-w-xs mb-6">
-          <div className="bg-slate-800 p-3 rounded-xl border border-slate-700 text-center">
-            <p className="text-[10px] text-slate-500 uppercase font-black">{loc === 'de' ? 'Punkte' : 'Score'}</p>
-            <p className="text-3xl font-display text-white">{summitScore}</p>
-          </div>
-          <div className="bg-slate-800 p-3 rounded-xl border border-slate-700 text-center">
-            <p className="text-[10px] text-slate-500 uppercase font-black">{loc === 'de' ? 'Beste Serie' : 'Best Streak'}</p>
-            <p className="text-3xl font-display text-amber-500">{bestStreak} 🔥</p>
-          </div>
-        </div>
-
-        {summitScore > progress.summitHighScore && (
-          <div className="px-4 py-2 bg-amber-600/20 border border-amber-500/30 rounded-full text-amber-400 font-black text-xs uppercase tracking-widest mb-4 animate-pulse">
-            {loc === 'de' ? '🏆 Neuer Rekord!' : '🏆 New High Score!'}
-          </div>
-        )}
-
-        <div className="flex flex-col gap-2 w-full max-w-xs">
-          <button
-            onClick={startSummit}
-            className="w-full py-3 text-white font-black text-base rounded-xl shadow-[0_4px_0_rgb(120,53,15)] active:translate-y-1 active:shadow-none transition-all uppercase italic tracking-tighter bg-gradient-to-r from-amber-600 to-orange-700 border border-amber-400/30"
-          >
-            {loc === 'de' ? 'Nochmal spielen' : 'Play Again'}
-          </button>
-          <button
-            onClick={() => setMode('MENU')}
-            className="w-full py-2 text-slate-500 font-black text-[10px] uppercase tracking-[0.3em] hover:text-white transition-colors"
-          >
-            {loc === 'de' ? 'Zurück zum Menü' : 'Back to Menu'}
-          </button>
-        </div>
-      </div>
+      <ActivityResult title={loc === 'de' ? 'Gipfelrunde beendet' : 'Summit round complete'} icon={Mountain}
+        stats={[{ label: loc === 'de' ? 'Punkte' : 'Score', value: summitScore },
+          { label: loc === 'de' ? 'Beste Serie' : 'Best streak', value: bestStreak }]}
+        nextLabel={loc === 'de' ? 'Nochmal' : 'Play again'} exitLabel={loc === 'de' ? 'Zum Berg' : 'Back to mountain'}
+        onNext={startSummit} onExit={() => setMode('MENU')} />
     );
   }
 
-  // ─── PLAYING (Climb or Summit) ───
   const isSummit = mode === 'SUMMIT';
-  const currentCamp = !isSummit ? MOUNTAIN_CAMPS[Math.min(stage - 1, 4)] : null;
+  const camp = MOUNTAIN_CAMPS[Math.min(stage - 1, 4)];
+  const incorrect = ['Slip', 'Falsch', 'Wrong', 'Ausgerutscht'].some(text => feedback.includes(text));
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-[500px] p-4 bg-slate-900 rounded-3xl border-4 border-slate-800 shadow-2xl relative overflow-hidden mx-auto max-w-xl my-10">
-      {/* Header */}
-      {!isSummit && (
-        <div className="w-full max-w-md mb-8 px-4">
-          <div className="flex justify-between mb-2">
-            {MOUNTAIN_CAMPS.map((c) => (
-              <div key={c.id} className="flex flex-col items-center">
-                <div className={`w-8 h-8 rounded-full flex items-center justify-center transition-all ${stage >= c.id ? 'bg-amber-500 text-slate-900 shadow-[0_0_15px_rgba(245,158,11,0.5)]' : 'bg-slate-700 text-slate-500'}`}>
-                  {stage > c.id ? <CheckCircle2 size={16} /> : <span className="text-sm">{c.emoji}</span>}
-                </div>
-                <span className={`text-[7px] mt-1 font-bold uppercase tracking-tighter ${stage === c.id ? 'text-amber-400' : 'text-slate-500'}`}>{c.name[loc]}</span>
-              </div>
-            ))}
-          </div>
-          <div className="h-2 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
-            <div className="h-full bg-gradient-to-r from-emerald-500 to-amber-500 transition-all duration-1000" style={{ width: `${(stage / 5) * 100}%` }}></div>
-          </div>
-        </div>
-      )}
-
-      {isSummit && (
-        <div className="w-full max-w-md mb-6 px-4 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="text-amber-400 font-black text-lg">⚡</span>
-            <div>
-              <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest">{loc === 'de' ? 'Gipfel' : 'Summit'}</p>
-              <p className="text-xl font-display text-white">{summitScore}</p>
-            </div>
-          </div>
-          <div className="flex gap-1">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <span key={i} className={`text-lg ${i < summitLives ? 'opacity-100' : 'opacity-20'}`}>❤️</span>
-            ))}
-          </div>
-          <div className="text-right">
-            <p className="text-[9px] font-black text-slate-500 uppercase tracking-widest">{loc === 'de' ? 'Rekord' : 'Best'}</p>
-            <p className="text-lg font-display text-amber-400">{progress.summitHighScore}</p>
-          </div>
-        </div>
-      )}
-
-      {/* Question */}
+    <Screen center>
+      <PlayHeading title={mountainTitle} backLabel={loc === 'de' ? 'Zum Berg' : 'Back to mountain'} onBack={() => setMode('MENU')}
+        progress={isSummit ? (loc === 'de' ? 'Gipfelrunde' : 'Summit challenge') : camp?.name[loc]}
+        status={isSummit
+          ? <><span>{summitScore} {loc === 'de' ? 'Punkte' : 'points'}</span><span>{summitLives} {loc === 'de' ? 'Leben' : 'lives'}</span></>
+          : <><span>{score}/{stage * 5} {loc === 'de' ? 'richtig' : 'correct'}</span>{streak > 1 && <span>{streak} {loc === 'de' ? 'Serie' : 'streak'}</span>}</>}
+      />
+      {!isSummit && <progress className="play-progress" value={stage} max={5} aria-label={loc === 'de' ? 'Lagerfortschritt' : 'Camp progress'} />}
       {question && (
-        <div className={`text-center transition-transform ${shake ? 'animate-shake' : ''}`}>
-          {/* Show question type badge for summit */}
-          {isSummit && question.type !== 'multiply' && (
-            <div className="mb-3">
-              <span className="px-2 py-1 bg-indigo-500/20 text-indigo-400 rounded-full text-[8px] font-black uppercase tracking-widest border border-indigo-500/20">
-                {question.type.replace('_', ' ')}
-              </span>
-            </div>
-          )}
-
-          <div className="text-3xl sm:text-4xl font-display mb-8 text-white px-6 py-4 bg-slate-800 rounded-2xl border-2 border-slate-700 shadow-lg max-w-sm mx-auto">
-            {question.text}
-          </div>
+        <div className="play-paper" data-result={shake ? 'wrong' : undefined}>
+          <h2 className="play-question">{question.text}</h2>
 
           {/* Multiple choice for non-basic types, input for basic multiply */}
           {(question.type === 'multiply' || question.type === 'missing_factor' || question.type === 'reverse_divide' || question.type === 'square') && !isSummit ? (
-            <form onSubmit={isSummit ? handleSummitSubmit : handleClimbSubmit} className="relative max-w-[200px] mx-auto">
-              <input
-                autoFocus
-                type="number"
-                value={answer}
-                onChange={(e) => setAnswer(e.target.value)}
-                className="w-full bg-slate-900 border-4 border-slate-700 rounded-2xl py-6 text-4xl text-center text-white outline-none focus:border-amber-500 transition-all shadow-inner"
-                placeholder="?"
-              />
+            <form onSubmit={handleClimbSubmit} className="mountain-answer">
+              <input autoFocus type="number" inputMode="numeric" value={answer} onChange={event => setAnswer(event.target.value)}
+                className="play-input" aria-label={loc === 'de' ? 'Antwort' : 'Answer'} required />
+              <button type="submit" className="adventure-button adventure-button-primary">{loc === 'de' ? 'Prüfen' : 'Check answer'}</button>
             </form>
           ) : (
-            <div className="grid grid-cols-2 gap-2 max-w-xs mx-auto">
+            <div className="play-answers play-answers-paired">
               {question.options.map((opt) => (
                 <button
                   key={opt}
                   onClick={() => {
                     setAnswer(String(opt));
-                    // Auto-submit for multiple choice
-                    const fakeEvent = { preventDefault: () => {} } as React.FormEvent;
                     if (isSummit) {
                       // Inline summit logic
                       if (opt === question.answer) {
@@ -2206,7 +1746,7 @@ const MultiplicationMountain: React.FC<{
                       }
                     }
                   }}
-                  className="bg-slate-800 border-b-2 border-slate-950 hover:bg-indigo-600 hover:border-indigo-800 transition-all active:translate-y-[1px] active:border-b-0 rounded-xl py-3 text-white font-black text-base sm:text-lg"
+                  type="button" className="play-option"
                 >
                   {opt}
                 </button>
@@ -2214,30 +1754,10 @@ const MultiplicationMountain: React.FC<{
             </div>
           )}
 
-          <p className={`mt-4 font-bold text-lg ${feedback.includes('Slip') || feedback.includes('Falsch') || feedback.includes('Wrong') || feedback.includes('Ausgerutscht') ? 'text-red-400 animate-bounce' : 'text-emerald-400 animate-bounce'}`}>
-            {feedback}
-          </p>
+          {feedback && <p className="play-feedback" role="status" data-result={incorrect ? 'wrong' : 'correct'}>{feedback}</p>}
         </div>
       )}
-
-      {/* Stats */}
-      <div className="mt-8 flex gap-4 justify-center">
-        {!isSummit && (
-          <div className="bg-slate-800 px-4 py-2 rounded-xl border border-slate-700">
-            <p className="text-[10px] text-slate-500 uppercase font-black">{loc === 'de' ? 'Punkte' : 'Score'}</p>
-            <p className="text-2xl font-display text-white">{score}/{stage * 5}</p>
-          </div>
-        )}
-        <div className="bg-slate-800 px-4 py-2 rounded-xl border border-slate-700">
-          <p className="text-[10px] text-slate-500 uppercase font-black">{loc === 'de' ? 'Serie' : 'Streak'}</p>
-          <p className="text-2xl font-display text-amber-500">{streak} 🔥</p>
-        </div>
-      </div>
-
-      <button onClick={() => setMode('MENU')} className="absolute top-4 right-4 p-2 text-slate-500 hover:text-white transition-colors">
-        <X size={24} />
-      </button>
-    </div>
+    </Screen>
   );
 };
 

@@ -92,7 +92,7 @@ const TRANSLATIONS: Translations = {
       guideTip3Desc: 'Parents and teachers get dashboards with real analytics on every child\'s learning journey.',
     },
     login: {
-      signInTitle: 'Sign In',
+      signInTitle: 'Sign in',
       signInSubtitle: 'Adventure Entry',
       identityLabel: 'Name or Email',
       secretLabel: 'Secret Code',
@@ -196,9 +196,9 @@ const TRANSLATIONS: Translations = {
       aiLoadingFailed: 'Oops, magic failed.',
     },
     countdown: {
-      title: 'Events Radar',
+      title: 'Events',
       subtitle: 'Counting down to fun!',
-      addButton: 'New Event',
+      addButton: 'New event',
       addTitle: 'Add Event',
       eventNamePlaceholder: 'Event Name (e.g. Disney Trip)',
       eventDateLabel: 'Event Date',
@@ -207,7 +207,7 @@ const TRANSLATIONS: Translations = {
       cancelButton: 'Cancel',
       todayLabel: 'TODAY!',
       daysLeftLabel: 'Days Left',
-      noEvents: 'No events on the radar yet!',
+      noEvents: 'No events yet',
       noEventsHint: 'Add your first event or pick a quick template below',
       quickAdd: 'Quick Add',
       orCustom: 'or create your own',
@@ -414,7 +414,7 @@ const TRANSLATIONS: Translations = {
       aiLoadingFailed: 'Oh nein, Magie ist fehlgeschlagen.',
     },
     countdown: {
-      title: 'Event-Radar',
+      title: 'Termine',
       subtitle: 'Zähle die Tage bis zum Spaß!',
       addButton: 'Neues Event',
       addTitle: 'Event hinzufügen',
@@ -425,7 +425,7 @@ const TRANSLATIONS: Translations = {
       cancelButton: 'Abbrechen',
       todayLabel: 'HEUTE!',
       daysLeftLabel: 'Tage verbleibend',
-      noEvents: 'Noch keine Events auf dem Radar!',
+      noEvents: 'Noch keine Termine',
       noEventsHint: 'Füge dein erstes Event hinzu oder wähle eine Vorlage',
       quickAdd: 'Schnell hinzufügen',
       orCustom: 'oder eigenes erstellen',
@@ -486,6 +486,7 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     try { localStorage.setItem(STORAGE_KEY, locale); } catch (_e) { }
+    document.documentElement.lang = locale;
     AudioService.setLocale(locale);
   }, [locale]);
 
