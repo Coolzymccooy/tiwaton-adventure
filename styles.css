@@ -719,3 +719,70 @@ button:disabled { cursor: default; }
   .explorer-avatar[data-size='large'] { --size: 80px; }
   .explorer-kit-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* ─── Speed Trail ─── */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.speed-menu { display: grid; gap: 12px; }
+.speed-rank-card { display: flex; align-items: center; gap: 16px; }
+.speed-rank-card h2 { font: 800 1.5rem/1.15 var(--font-display); }
+.speed-rank-card p { color: var(--ink-muted); font-size: .9375rem; }
+.speed-rank-card .speed-eyebrow { font-size: .75rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--brand); }
+.speed-rank-icon { width: 72px; height: 72px; flex: none; display: grid; place-items: center; font-size: 2.5rem; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff4e0, #f2b43a 60%, #b8532f); box-shadow: 0 0 0 4px var(--paper-border); }
+.speed-ghost-card { display: flex; align-items: center; gap: 10px; font-size: .9375rem; }
+.speed-ghost-card svg { color: var(--ink-muted); flex: none; }
+.speed-tables { border: 1px solid var(--paper-border); }
+.speed-tables legend { float: left; width: 100%; margin-bottom: 8px; font-weight: 700; }
+.speed-tables legend + * { clear: both; }
+.speed-table-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.speed-chip { min-width: 52px; min-height: 44px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--paper-border);
+  background: var(--paper); color: var(--ink); font: 700 1rem var(--font-body); cursor: pointer; }
+.speed-chip[aria-pressed='true'] { background: var(--brand); border-color: var(--brand); color: var(--dark-text); }
+.speed-chip:focus-visible, .speed-pad button:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
+.speed-start { justify-self: stretch; min-height: 56px; font-size: 1.125rem; display: inline-flex; justify-content: center; align-items: center; gap: 8px; }
+
+.speed-map summary { cursor: pointer; font-weight: 700; min-height: 32px; }
+.speed-map table { width: 100%; border-collapse: separate; border-spacing: 3px; margin-top: 8px; table-layout: fixed; font-size: .75rem; }
+.speed-map th { color: var(--ink-muted); font-weight: 700; text-align: center; }
+.speed-map td, .speed-map-key span { height: 22px; border-radius: 4px; background: var(--paper-border); }
+.speed-map [data-level='slow'] { background: #d9826a; }
+.speed-map [data-level='ok'] { background: #ecc07a; }
+.speed-map [data-level='good'] { background: #a9c98f; }
+.speed-map [data-level='fast'] { background: #4f7247; }
+.speed-map-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 8px; font-size: .8125rem; color: var(--ink-muted); }
+.speed-map-key span { display: inline-block; width: 16px; height: 16px; }
+
+.speed-countdown { min-height: 60vh; display: grid; place-items: center; }
+.speed-countdown span { font: 800 clamp(5rem, 22vw, 9rem)/1 var(--font-display); color: var(--brand); animation: speed-pop .7s cubic-bezier(.2, .9, .3, 1.3); }
+@keyframes speed-pop { from { scale: .3; opacity: 0; } 60% { opacity: 1; } to { scale: 1; } }
+
+.speed-timer { display: inline-flex; align-items: center; gap: 4px; font-weight: 800; font-size: 1.125rem; color: var(--text); }
+.speed-timer[data-low] { color: var(--play-timer-urgent, #b8532f); }
+.speed-track { position: relative; height: 64px; margin: 6px 28px 0; }
+.speed-track-line { position: absolute; left: 0; right: 0; top: 46px; height: 6px; border-radius: 6px;
+  background: repeating-linear-gradient(90deg, var(--border) 0 14px, transparent 14px 22px); }
+.speed-runner { position: absolute; top: 4px; translate: -50% 0; transition: left .25s cubic-bezier(.2, .9, .3, 1.2); }
+.speed-runner-ghost { top: 12px; opacity: .45; color: var(--text); }
+.speed-flag { position: absolute; top: 18px; translate: -20% 0; font-size: 1.25rem; }
+.speed-race-status { text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; margin-bottom: 8px; }
+.speed-race-status strong { color: var(--text); font-size: 1.25rem; }
+.speed-race-status [data-ahead] { color: var(--text); font-weight: 600; }
+.speed-question { text-align: center; }
+.speed-question .play-question { font-size: clamp(2rem, 9vw, 3rem); font-variant-numeric: tabular-nums; }
+.speed-answer { display: inline-block; min-width: 2.2ch; padding: 0 .2em; border-bottom: 4px solid var(--brand); }
+.speed-question[data-wrong] .speed-answer { color: var(--play-correct); border-color: var(--play-correct); }
+.speed-reveal { margin-top: -4px; font-weight: 700; color: var(--ink-muted); }
+.speed-question[data-wrong] { background: var(--play-wrong-paper); }
+.speed-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-width: 360px; margin: 12px auto 0; }
+.speed-pad button { min-height: 60px; border-radius: var(--radius); border: 1px solid var(--paper-border); background: var(--paper);
+  color: var(--ink); font: 800 1.5rem var(--font-display); cursor: pointer; display: grid; place-items: center; touch-action: manipulation; }
+.speed-pad button:active { background: var(--paper-hover); scale: .96; }
+
+.rank-up { width: min(440px, calc(100vw - 24px)); padding: 12px; border: 0; border-radius: var(--panel-radius); background: var(--paper-panel); display: grid; gap: 12px; }
+.rank-up::backdrop { background: rgb(var(--stone-950) / .75); }
+.rank-up .adventure-button { min-height: 48px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .speed-runner { transition: none; }
+  .speed-countdown span { animation: none; }
+}

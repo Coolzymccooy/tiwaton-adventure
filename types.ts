@@ -87,6 +87,14 @@ export interface GameStat {
     owned: string[];
     equipped: Record<string, string>;
   };
+  /** Times-table speed (Speed Trail). See services/fact-speed.ts. */
+  speed?: {
+    facts: Record<string, [number, number, number, number]>;
+    recent: number[];
+    best?: { score: number; times: number[]; day: number };
+    rank?: string;
+    tables?: number[];
+  };
   /** Progress that used to live only in one browser; kept here so it follows the child. */
   journey?: {
     mountainStage?: number;
