@@ -81,6 +81,11 @@ Validated locally:
 - Rank-ups play a 7-second 2D cartoon built in Remotion (`remotion/RankUpScene.tsx`, via `components/RankUpCinematic.tsx`): run-in, three jumps with squash/stretch and dust, flag plant, badge drop with shake, letter-by-letter rank name, cheer. The character is `remotion/cartoon/Explorer.tsx`, an SVG rig posed by numbers (`runPose`, `CROUCH`, `AIR`, `CHEER`…; arm angles: 0 = down, + forward, − back). Reuse it for future cut-scenes. Drawn hats exist for each `hat-*` kit item., lazy-loaded (~119 KB gzipped) and prefetched when a race starts. Reduced motion shows the final frame as a still. Keep scene animation frame-driven (no CSS transitions) so it can also render to video.
 - Remotion is free for individuals and companies of up to 3 people; larger organisations need a Remotion company licence.
 
+### Production state (2026-12-05)
+- **`firestore.rules` in this repo now matches what is published in the Firebase console** (published 2026-12-05 11:54). Before that, the console had drifted from the repo, so the repo version was never deployed. Treat the console as the source of truth and update this file whenever rules change there. The previous live rules are kept in `docs/firestore-rules-live-backup-2026-12-05.rules`.
+- **Known bug in the live rules (not fixed on purpose):** `isActiveMember()` calls `memberDoc(tenantId).exists()`, which isn't valid in Firestore rules. It always errors, which counts as "deny", so members added to a tenant (STAFF/ADMIN, guardians via `guardianUids`) have never had access; only tenant owners (`request.auth.uid == tenantId`) do. The fix is `exists(/databases/$(database)/documents/tenants/$(tenantId)/members/$(request.auth.uid))`. It widens access in production, so decide and test before changing it.
+- Render `tiwaton-adventure` has `FIREBASE_SERVICE_ACCOUNT` set (Admin SDK key for `firebase-adminsdk-fbsvc@tiwaton-family-adventure`). `CORS_ORIGIN` must include every frontend domain: currently `tiwaton-adventure.vercel.app`, `tiwaton-adventure-git-main.vercel.app` and `tiwaton.segunalabi.co.uk`.
+
 ## Immediate production checklist
 
 Before/after merge:
