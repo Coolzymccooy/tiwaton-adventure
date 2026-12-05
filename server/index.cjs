@@ -70,10 +70,24 @@ app.use((err, req, res, next) => {
   res.status(status).json({ error: err.message || "Server error" });
 });
 
+// Hash any plain-text child PINs left in children_index. Runs on every start
+// (safe to repeat), so hosts without a shell, like Render's free plan, need no manual step.
+function secureChildIndexOnStart() {
+  if ((process.env.SECURE_CHILD_INDEX_ON_START || "true").toLowerCase() === "false") return;
+  const { getAdmin } = require("./lib/firebase-admin.cjs");
+  const admin = getAdmin();
+  if (!admin) return;
+  const { secureChildrenIndex } = require("./lib/secure-children-index.cjs");
+  secureChildrenIndex(admin, { log: () => {} })
+    .then(({ total, upgraded }) => console.log(`[child-index] ${upgraded} of ${total} sign-in records secured on start`))
+    .catch((error) => console.warn("[child-index] could not secure records on start:", error.message));
+}
+
 // ---- listen ----
 const port = Number(process.env.PORT || 3600);
 app.listen(port, () => {
   console.log(`[backend] listening on http://localhost:${port}`);
+  secureChildIndexOnStart();
   console.log("[backend] env:", {
     hasGemini: Boolean(process.env.GEMINI_API_KEY),
     cors: process.env.CORS_ORIGIN || "",
