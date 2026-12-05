@@ -75,6 +75,12 @@ Validated locally:
 - Local testing: `VITE_USE_FIREBASE_EMULATORS=true` points the app at the emulators; the server uses them when `FIRESTORE_EMULATOR_HOST`, `FIREBASE_AUTH_EMULATOR_HOST` and `GCLOUD_PROJECT` are set.
 - Remaining limit: names are global keys in `children_index`, so two families with a child of the same name (and no class code) can't both use plain-name sign-in. The rules now stop the second family overwriting the first.
 
+### Speed Trail (times-table speed + ghost race)
+- `components/SpeedTrail.tsx` (Arcade → Speed Trail): 60-second runs on chosen tables, number pad + keyboard, answers check automatically once enough digits are typed.
+- `services/fact-speed.ts`: per-fact speed (3×7 = 7×3) stored in `gameStats.speed`; slow/wrong/unseen facts are picked more (about 2× for a weak fact); ranks from the average of the last 40 answers (a wrong answer counts as 10s), first rank after 20 answers; the best run's answer times are the ghost.
+- Rank-ups play a 7-second 2D cartoon built in Remotion (`remotion/RankUpScene.tsx`, via `components/RankUpCinematic.tsx`): run-in, three jumps with squash/stretch and dust, flag plant, badge drop with shake, letter-by-letter rank name, cheer. The character is `remotion/cartoon/Explorer.tsx`, an SVG rig posed by numbers (`runPose`, `CROUCH`, `AIR`, `CHEER`…; arm angles: 0 = down, + forward, − back). Reuse it for future cut-scenes. Drawn hats exist for each `hat-*` kit item., lazy-loaded (~119 KB gzipped) and prefetched when a race starts. Reduced motion shows the final frame as a still. Keep scene animation frame-driven (no CSS transitions) so it can also render to video.
+- Remotion is free for individuals and companies of up to 3 people; larger organisations need a Remotion company licence.
+
 ## Immediate production checklist
 
 Before/after merge:

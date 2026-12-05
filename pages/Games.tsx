@@ -32,6 +32,7 @@ import {
 import { useI18n } from '../i18n/I18nProvider';
 import { PaginatedItems } from '../components/PaginatedItems';
 import { ActivityResult, PlayHeading } from '../components/ActivityPlay';
+import SpeedTrail from '../components/SpeedTrail';
 import { InfoTip } from '../components/InfoTip';
 
 // --- SHARED COMPONENTS ---
@@ -1436,7 +1437,8 @@ const EnglishLearningQuest: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 };
 
 const GamesPage: React.FC = () => {
-  const [activeGame, setActiveGame] = useState<'MATH' | 'GUESS' | 'SEARCH' | 'CROSSWORD' | 'MOUNTAIN' | 'ENGLISH' | null>(null);
+  const [activeGame, setActiveGame] = useState<'MATH' | 'GUESS' | 'SEARCH' | 'CROSSWORD' | 'MOUNTAIN' | 'ENGLISH' | 'SPEED' | null>(null);
+  if (activeGame === 'SPEED') return <SpeedTrail onBack={() => setActiveGame(null)} />;
   if (activeGame === 'MATH') return <MathGalaxy onBack={() => setActiveGame(null)} />;
   if (activeGame === 'GUESS') return <EmojiRiddle onBack={() => setActiveGame(null)} />;
   if (activeGame === 'SEARCH') return <WordSearchGame onBack={() => setActiveGame(null)} />;
@@ -1446,6 +1448,7 @@ const GamesPage: React.FC = () => {
   const games = [
     { id: 'ENGLISH', icon: BookOpen, title: 'English Quest AI' },
     { id: 'MATH', icon: Orbit, title: 'Math Galaxy' },
+    { id: 'SPEED', icon: Zap, title: 'Speed Trail' },
     { id: 'MOUNTAIN', icon: Mountain, title: 'Multiplication Mountain' },
     { id: 'SEARCH', icon: Search, title: 'Word Search' },
     { id: 'CROSSWORD', icon: Grid, title: 'Crossword Pro' },

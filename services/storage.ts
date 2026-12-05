@@ -230,7 +230,17 @@ function mergeStats(local: GameStat, remote: GameStat, pending: Ledger): GameSta
       equipped: { ...(remote.explorer?.equipped || {}), ...(local.explorer?.equipped || {}) },
     },
     journey: mergeJourney(local.journey, remote.journey),
+    speed: mergeSpeed(local.speed, remote.speed),
   };
+}
+
+/** Speed Trail: keep whichever side has more practice recorded, and the better ghost run. */
+function mergeSpeed(a?: GameStat['speed'], b?: GameStat['speed']): GameStat['speed'] {
+  if (!a || !b) return a || b;
+  const answered = (s: NonNullable<GameStat['speed']>) => Object.values(s.facts || {}).reduce((n, f) => n + f[1] + f[2], 0);
+  const base = answered(a) >= answered(b) ? a : b;
+  const best = (a.best?.score || 0) >= (b.best?.score || 0) ? a.best : b.best;
+  return { ...base, best };
 }
 
 function mergeJourney(a?: GameStat['journey'], b?: GameStat['journey']): GameStat['journey'] {

@@ -148,10 +148,10 @@ export type ProgressEvent =
   | { type: 'quiz_round'; world: string; tier: number; passed: boolean; perfect: boolean; badgeEarned: boolean; score: number; total: number }
   | { type: 'drawing_saved'; colorsUsed: number }
   | { type: 'studio_mission'; difficulty: 'Rookie' | 'Brave' | 'Legend'; cleared: boolean; stars: number }
-  | { type: 'game_win'; game: 'crossword' | 'wordsearch' | 'galaxy' | 'emoji' | 'english' | 'mountain' | 'summit' }
+  | { type: 'game_win'; game: 'crossword' | 'wordsearch' | 'galaxy' | 'emoji' | 'english' | 'mountain' | 'summit' | 'speedtrail' }
   | { type: 'story_read' }
   | { type: 'story_created' }
-  | { type: 'math_answer'; game: 'mountain' | 'galaxy' | 'summit'; correct: boolean; kind?: string; streak: number }
+  | { type: 'math_answer'; game: 'mountain' | 'galaxy' | 'summit' | 'speedtrail'; correct: boolean; kind?: string; streak: number }
   | { type: 'mountain_camp'; camp: number }
   | { type: 'summit_round'; score: number };
 
@@ -229,7 +229,7 @@ const QUEST_RULES: Record<string, (event: ProgressEvent, day: DayCounters) => bo
   dc_number_ninja: e => e.type === 'game_win' && e.game === 'galaxy',
   dc_mountain_climber: e => e.type === 'mountain_camp' || (e.type === 'game_win' && e.game === 'mountain'),
   dc_summit_survivor: e => e.type === 'summit_round' && e.score >= 10,
-  dc_streak_star: e => e.type === 'math_answer' && e.game === 'mountain' && e.correct && e.streak >= 10,
+  dc_streak_star: e => e.type === 'math_answer' && (e.game === 'mountain' || e.game === 'speedtrail') && e.correct && e.streak >= 10,
   dc_times_hero: (_e, d) => d.multiplicationAnswers >= 20,
   dc_division_master: (_e, d) => d.divisionCorrect >= 5,
 };
@@ -270,7 +270,7 @@ export const DAILY_PATH_EVENT = 'tiwaton:daily-path';
 /** Today's learning path ticks itself off when the matching activity is really done. */
 function completePathTask(event: ProgressEvent) {
   const wordGame = event.type === 'game_win' && ['english', 'crossword', 'wordsearch'].includes(event.game);
-  const mathGame = (event.type === 'game_win' && ['galaxy', 'mountain', 'summit'].includes(event.game)) || event.type === 'mountain_camp';
+  const mathGame = (event.type === 'game_win' && ['galaxy', 'mountain', 'summit', 'speedtrail'].includes(event.game)) || event.type === 'mountain_camp';
   const subject =
     event.type === 'quiz_round' && event.passed ? 'BIBLE'
       : event.type === 'drawing_saved' || (event.type === 'studio_mission' && event.cleared) ? 'ART'
@@ -302,7 +302,7 @@ export function trackEvent(event: ProgressEvent) {
     }
     if (event.type === 'game_win') day.gameWins += 1;
     if (event.type === 'drawing_saved') day.drawingsSaved += 1;
-    if (event.type === 'math_answer' && (event.game === 'mountain' || event.game === 'summit')) {
+    if (event.type === 'math_answer' && event.game !== 'galaxy') {
       day.multiplicationAnswers += 1;
       if (event.correct && event.kind === 'reverse_divide') day.divisionCorrect += 1;
     }
