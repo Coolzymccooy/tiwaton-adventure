@@ -3,9 +3,12 @@ import React, { useEffect, useState } from 'react';
 import { View } from '../types';
 import type { DailyLearningPath, DailyLearningTask, FamilyProfile, GameStat, LearningSubject, ParentComment } from '../types';
 import { StorageService } from '../services/storage';
-import { MessageCircle, ShieldCheck, LogOut, Lock, Sparkles, Trophy, ArrowRight, X, CheckCircle2, BookOpen, Palette, Gamepad2, BrainCircuit } from 'lucide-react';
+import { MessageCircle, ShieldCheck, LogOut, Lock, Sparkles, Trophy, ArrowRight, X, CheckCircle2, BookOpen, Palette, Gamepad2, BrainCircuit, Coins, Flame, Backpack } from 'lucide-react';
 import DailyQuestBanner from '../components/DailyQuestBanner';
-import { getTodayChallenges, isChallengeCompleted } from '../services/daily-challenges';
+import { getTodayChallenges, isChallengeCompleted, localDateKey } from '../services/daily-challenges';
+import { DAILY_PATH_EVENT, QUEST_COMPLETE_EVENT, STATS_CHANGED_EVENT, getExplorer, getStreak, levelForXp, xpForLevel } from '../services/progress';
+import ExplorerKit, { ExplorerAvatar } from '../components/ExplorerKit';
+import { EXPLORER_ITEMS } from '../data/explorer-items';
 import { useI18n } from '../i18n/I18nProvider';
 import { PaginatedItems } from '../components/PaginatedItems';
 import { InfoTip } from '../components/InfoTip';
@@ -27,7 +30,7 @@ const launchers = [
   { icon: Gamepad2, label: 'Games', view: View.GAMES },
 ];
 
-const todayKey = () => new Date().toISOString().slice(0, 10);
+const todayKey = () => localDateKey();
 
 const makeTask = (
   id: string,
@@ -96,6 +99,27 @@ const Home: React.FC<HomeProps> = ({ onNavigate, profile, onLogout, isAdminMode,
   const [familyProfiles, setFamilyProfiles] = useState<FamilyProfile[]>([]);
   const [dailyPath, setDailyPath] = useState<DailyLearningPath | null>(null);
 
+  const [showKit, setShowKit] = useState(false);
+  const [, setTick] = useState(0);
+
+  // Keep the hub live: rewards, quests and path steps update without a reload.
+  useEffect(() => {
+    const refreshStats = () => setStats(StorageService.getGameStats());
+    const refreshPath = (event: Event) => {
+      const path = (event as CustomEvent<DailyLearningPath>).detail;
+      if (path) setDailyPath(path);
+    };
+    const rerender = () => setTick(t => t + 1);
+    window.addEventListener(STATS_CHANGED_EVENT, refreshStats);
+    window.addEventListener(DAILY_PATH_EVENT, refreshPath);
+    window.addEventListener(QUEST_COMPLETE_EVENT, rerender);
+    return () => {
+      window.removeEventListener(STATS_CHANGED_EVENT, refreshStats);
+      window.removeEventListener(DAILY_PATH_EVENT, refreshPath);
+      window.removeEventListener(QUEST_COMPLETE_EVENT, rerender);
+    };
+  }, []);
+
   const [pinInput, setPinInput] = useState('');
   const [showPinPad, setShowPinPad] = useState(false);
   const { locale } = useI18n();
@@ -160,18 +184,24 @@ const Home: React.FC<HomeProps> = ({ onNavigate, profile, onLogout, isAdminMode,
     setPinInput('');
   };
 
-  const handleDailyTaskClick = (task: DailyLearningTask) => {
-    const updated = StorageService.completeDailyLearningTask(task.id, profile.id);
-    if (updated) setDailyPath(updated);
-    onNavigate(task.targetView);
-  };
+  // Steps tick off when the activity is actually done (see services/progress.ts), not on tap.
+  const handleDailyTaskClick = (task: DailyLearningTask) => onNavigate(task.targetView);
+
+  const streak = getStreak();
+  const level = levelForXp(stats.xp);
+  const levelStart = xpForLevel(level);
+  const levelProgress = Math.round(((stats.xp - levelStart) / (xpForLevel(level + 1) - levelStart)) * 100);
+  const { owned } = getExplorer(stats);
+  const nextItem = EXPLORER_ITEMS
+    .filter(item => !owned.has(item.id) && (item.minLevel || 0) <= level)
+    .sort((a, b) => a.price - b.price)[0];
 
   const completedDailyTasks = dailyPath?.tasks.filter(task => task.completed).length || 0;
   const dailyTaskTotal = dailyPath?.tasks.length || 0;
   const dailyProgress = dailyTaskTotal ? Math.round((completedDailyTasks / dailyTaskTotal) * 100) : 0;
   const masterySignals = buildMasterySignals(stats, dailyProgress);
   const coachNote = dailyPath
-    ? `${dailyPath.focusSkill} is today’s focus. Finish ${Math.max(dailyTaskTotal - completedDailyTasks, 0)} more quest${dailyTaskTotal - completedDailyTasks === 1 ? '' : 's'} to protect the streak.`
+    ? `${dailyPath.focusSkill} is today’s focus. Finish ${Math.max(dailyTaskTotal - completedDailyTasks, 0)} more step${dailyTaskTotal - completedDailyTasks === 1 ? '' : 's'} to complete today’s path.`
     : 'Your coach is preparing today’s path.';
 
   const leaderboardData = familyProfiles.map(member => ({
@@ -208,11 +238,24 @@ const Home: React.FC<HomeProps> = ({ onNavigate, profile, onLogout, isAdminMode,
         </dialog>
       )}
 
+      {showKit && (
+        <ExplorerKit avatar={profile.avatar} stats={stats} onChange={setStats} onClose={() => setShowKit(false)} />
+      )}
+
       <header className="hub-hero">
         <div className="hub-hero-copy">
-          <div className="hub-avatar" aria-hidden="true">{profile.avatar}</div>
+          <button type="button" className="hub-explorer-button" onClick={() => setShowKit(true)}
+            aria-label={locale === 'de' ? 'Entdecker-Ausrüstung öffnen' : 'Open explorer kit'}>
+            <ExplorerAvatar avatar={profile.avatar} stats={stats} />
+          </button>
           <h1>Hey, {profile.name}!</h1>
-          <p>Level {stats.level} <span aria-hidden="true">·</span> {stats.xp.toLocaleString()} XP</p>
+          <p className="hub-hero-stats">
+            <span>Level {level}</span>
+            <span><Coins size={14} aria-hidden="true" /> {stats.coins.toLocaleString()}</span>
+            <span data-active={streak.activeToday || undefined}><Flame size={14} aria-hidden="true" /> {streak.count} {locale === 'de' ? 'Tage' : streak.count === 1 ? 'day' : 'days'}</span>
+          </p>
+          <progress className="hub-level-progress" value={Math.max(0, Math.min(100, levelProgress))} max={100}
+            aria-label={`${stats.xp.toLocaleString()} XP. ${xpForLevel(level + 1) - stats.xp} XP to level ${level + 1}`} />
           <div className="hub-utilities">
             <button type="button" className="adventure-icon" aria-label={isAdminMode ? 'Dashboard' : 'Admin'} data-tooltip={isAdminMode ? 'Dashboard' : 'Admin'} onClick={handleHqClick}>
               <ShieldCheck size={19} aria-hidden="true" />
@@ -277,7 +320,7 @@ const Home: React.FC<HomeProps> = ({ onNavigate, profile, onLogout, isAdminMode,
             <section className="hub-panel">
               <div className="hub-panel-heading">
                 <h2>Learning progress</h2>
-                <span>{dailyPath.streakDay} day streak</span>
+                <span>{streak.count} day streak{streak.freezes ? ` · ${streak.freezes} rest${streak.freezes === 1 ? '' : 's'}` : ''}</span>
                 <InfoTip label="Learning progress">{coachNote}</InfoTip>
               </div>
               <ul className="hub-mastery">
@@ -292,6 +335,25 @@ const Home: React.FC<HomeProps> = ({ onNavigate, profile, onLogout, isAdminMode,
           )}
         </div>
         <aside>
+          <section className="hub-panel hub-explorer">
+            <div className="hub-panel-heading">
+              <h2><Backpack size={20} aria-hidden="true" /> {locale === 'de' ? 'Dein Entdecker' : 'Your explorer'}</h2>
+              <span><Coins size={14} aria-hidden="true" /> {stats.coins.toLocaleString()}</span>
+            </div>
+            <div className="hub-explorer-body">
+              <ExplorerAvatar avatar={profile.avatar} stats={stats} size="large" />
+              <div>
+                {nextItem ? (
+                  stats.coins >= nextItem.price
+                    ? <p>{locale === 'de' ? 'Du kannst dir leisten:' : 'You can afford the'} <strong>{nextItem.icon} {nextItem.name[locale === 'de' ? 'de' : 'en']}</strong>!</p>
+                    : <p><strong>{nextItem.price - stats.coins}</strong> {locale === 'de' ? 'Münzen bis' : 'coins to the'} {nextItem.icon} {nextItem.name[locale === 'de' ? 'de' : 'en']}</p>
+                ) : <p>{locale === 'de' ? 'Du hast alles für dein Level!' : 'You own everything for your level!'}</p>}
+                <button type="button" className="adventure-button adventure-button-primary" onClick={() => setShowKit(true)}>
+                  {locale === 'de' ? 'Ausrüstung öffnen' : 'Open explorer kit'}
+                </button>
+              </div>
+            </div>
+          </section>
           <DailyQuestBanner onNavigate={onNavigate} />
           <section className="hub-panel">
             <div className="hub-panel-heading"><h2><Trophy size={20} aria-hidden="true" /> Leaderboard</h2></div>

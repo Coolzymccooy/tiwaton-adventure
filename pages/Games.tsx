@@ -13,6 +13,8 @@ import {
   Volume2, Loader2, Home, Mountain, Orbit, Smile
 } from 'lucide-react';
 import { StorageService } from '../services/storage';
+import { grantRewards, trackEvent, updateStats } from '../services/progress';
+import { coachLine } from '../services/coach';
 import { AudioService } from '../services/audio';
 import { AIService } from '../services/ai';
 import { MathPlanet, GameStat } from '../types';
@@ -30,6 +32,7 @@ import {
 import { useI18n } from '../i18n/I18nProvider';
 import { PaginatedItems } from '../components/PaginatedItems';
 import { ActivityResult, PlayHeading } from '../components/ActivityPlay';
+import SpeedTrail from '../components/SpeedTrail';
 import { InfoTip } from '../components/InfoTip';
 
 // --- SHARED COMPONENTS ---
@@ -217,8 +220,8 @@ const CrosswordPro: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
     setViewState('PLAYING');
     setActiveClueId(placed[0].answer);
-    window.speechSynthesis?.cancel();
-    AudioService.speak(`Crossword Pro Level ${level}. The theme is ${theme}. Select a cell and pick the right word from the options.`, 'sarcastic');
+    AudioService.cancel();
+    AudioService.speak(`Crossword level ${level}. Today's theme is ${theme}. Tap a square, then pick the word that fits.`, 'neutral');
   };
 
   const activeClue = clues.find(c => c.answer === activeClueId);
@@ -251,7 +254,7 @@ const CrosswordPro: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     if (clue) {
       setActiveClueId(clue.answer);
       setClueFeedback(null);
-      window.speechSynthesis?.cancel();
+      AudioService.cancel();
       AudioService.speak(clue.clue, 'neutral');
     }
   };
@@ -263,7 +266,7 @@ const CrosswordPro: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     if (word !== activeClue.answer) {
       setClueFeedback('wrong');
       AudioService.playEffect('wrong');
-      AudioService.speak(AudioService.SARCASM.wrong[Math.floor(Math.random() * AudioService.SARCASM.wrong.length)], 'sarcastic');
+      AudioService.speak(coachLine('wrong'), 'soft');
       return;
     }
 
@@ -276,8 +279,8 @@ const CrosswordPro: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       newGrid[r][c] = word[i];
     }
     setUserGrid(newGrid);
-    window.speechSynthesis?.cancel();
-    AudioService.speak(AudioService.SARCASM.correct[Math.floor(Math.random() * AudioService.SARCASM.correct.length)], 'excited');
+    AudioService.cancel();
+    AudioService.speak(coachLine('correct'), 'excited');
 
     // Check Win
     let isComplete = true;
@@ -286,23 +289,19 @@ const CrosswordPro: React.FC<{ onBack: () => void }> = ({ onBack }) => {
         if (grid[i][j] !== '' && grid[i][j] !== newGrid[i][j]) isComplete = false;
       }
     }
-    if (isComplete) setTimeout(() => setShowVictory(true), 1200);
+    if (isComplete) setTimeout(() => {
+      setShowVictory(true);
+      grantRewards({ xp: 300, coins: 100, badges: level >= 4 ? ['Crossword Crusader'] : [], silent: true });
+      trackEvent({ type: 'game_win', game: 'crossword' });
+    }, 1200);
   };
 
   const handleNext = () => {
-    const nextLevel = level + 1;
-    const newStats = {
-      ...stats,
-      wordQuestProgress: { level: nextLevel, unlocked: true },
-      xp: stats.xp + 300,
-      coins: stats.coins + 100
-    };
-    if (nextLevel === 5 && !newStats.badges.includes("Crossword Crusader")) newStats.badges.push("Crossword Crusader");
-    StorageService.saveGameStats(newStats);
+    const newStats = updateStats(current => ({ ...current, wordQuestProgress: { level: level + 1, unlocked: true } }));
     setStats(newStats);
     setShowVictory(false);
-    window.speechSynthesis?.cancel();
-    AudioService.speak(AudioService.SARCASM.completion[Math.floor(Math.random() * AudioService.SARCASM.completion.length)], 'sarcastic');
+    AudioService.cancel();
+    AudioService.speak(coachLine('complete'), 'excited');
   };
 
   return (
@@ -472,8 +471,8 @@ const WordSearchGame: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     setFoundWords([]);
     setSelection([]);
     setViewState('PLAYING');
-    window.speechSynthesis?.cancel();
-    AudioService.speak(`Word Search Level ${level}. Focus on ${theme}. Find all hidden treasures!`, 'sarcastic');
+    AudioService.cancel();
+    AudioService.speak(`Word search level ${level}. The theme is ${theme}. Find all the hidden words!`, 'neutral');
   };
 
   const handleCellClick = (r: number, c: number) => {
@@ -494,25 +493,22 @@ const WordSearchGame: React.FC<{ onBack: () => void }> = ({ onBack }) => {
       const newGrid = [...grid];
       newSelection.forEach(s => newGrid[s.r][s.c].found = true);
       setGrid(newGrid);
-      window.speechSynthesis?.cancel();
-      AudioService.speak(AudioService.SARCASM.correct[Math.floor(Math.random() * AudioService.SARCASM.correct.length)], 'excited');
-      if (newFound.length === targetWords.length) setTimeout(() => setShowVictory(true), 1000);
+      AudioService.cancel();
+      AudioService.speak(coachLine('correct'), 'excited');
+      if (newFound.length === targetWords.length) setTimeout(() => {
+        setShowVictory(true);
+        grantRewards({ xp: 200, coins: 50, silent: true });
+        trackEvent({ type: 'game_win', game: 'wordsearch' });
+      }, 1000);
     }
   };
 
   const handleNextMission = () => {
-    const nextLevel = level + 1;
-    const newStats = {
-      ...stats,
-      wordQuestProgress: { level: nextLevel, unlocked: true },
-      xp: stats.xp + 200,
-      coins: stats.coins + 50
-    };
-    StorageService.saveGameStats(newStats);
+    const newStats = updateStats(current => ({ ...current, wordQuestProgress: { level: level + 1, unlocked: true } }));
     setStats(newStats);
     setShowVictory(false);
-    window.speechSynthesis?.cancel();
-    AudioService.speak(AudioService.SARCASM.completion[Math.floor(Math.random() * AudioService.SARCASM.completion.length)], 'sarcastic');
+    AudioService.cancel();
+    AudioService.speak(coachLine('complete'), 'excited');
   };
 
   return (
@@ -817,8 +813,8 @@ const MathGalaxy: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const token = ++speakTokenRef.current;
     setTimeout(() => {
       if (token !== speakTokenRef.current) return;
-      window.speechSynthesis?.cancel();
-      AudioService.speak(q.speak, "sarcastic");
+      AudioService.cancel();
+      AudioService.speak(q.speak, "neutral");
     }, 250);
 
   };
@@ -839,17 +835,12 @@ const MathGalaxy: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
     if (val === question.ans) {
       AudioService.playEffect("correct");
-      setFeedback({ type: "CORRECT", msg: "SENSATIONAL!" });
+      setFeedback({ type: "CORRECT", msg: "Brilliant!" });
       setScore(nextScore);
 
       // cancel again (some browsers queue fast)
-      window.speechSynthesis?.cancel();
-      AudioService.speak(
-        AudioService.SARCASM.correct[
-        Math.floor(Math.random() * AudioService.SARCASM.correct.length)
-        ],
-        "excited"
-      );
+      AudioService.cancel();
+      AudioService.speak(coachLine('correct'), "excited");
 
       // ✅ mission complete => next stage
       if (nextScore >= missionTarget) {
@@ -872,11 +863,12 @@ const MathGalaxy: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
           const nextPlanetLevel = Math.min((current.level ?? 1) + 1, MAX_PLANET_LEVEL);
 
-          // ✅ update stats for THIS planet
+          // ✅ update stats for THIS planet (from the latest saved stats)
+          const latest = StorageService.getGameStats();
           const nextStats: GameStat = {
-            ...stats,
+            ...latest,
             mathPlanetProgress: [
-              ...((stats.mathPlanetProgress ?? []).filter((p) => p.planet !== selectedPlanet)),
+              ...((latest.mathPlanetProgress ?? []).filter((p) => p.planet !== selectedPlanet)),
               { ...current, planet: selectedPlanet!, level: nextPlanetLevel },
             ],
           };
@@ -905,8 +897,9 @@ const MathGalaxy: React.FC<{ onBack: () => void }> = ({ onBack }) => {
             ];
           }
 
-          StorageService.saveGameStats(nextStats);
-          setStats(nextStats);
+          updateStats(() => nextStats);
+          setStats(grantRewards({ xp: 150, coins: 30, badges: planetFinished ? [`${selectedPlanet} Master`] : [], silent: true }));
+          trackEvent({ type: 'game_win', game: 'galaxy' });
 
           // ✅ show celebration overlay on every mission completion
           setShowVictory(true);
@@ -926,15 +919,10 @@ const MathGalaxy: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 
     // ❌ wrong answer
     AudioService.playEffect("wrong");
-    setFeedback({ type: "WRONG", msg: "SYSTEM ERROR" });
+    setFeedback({ type: "WRONG", msg: "Not quite. Try again!" });
 
-    window.speechSynthesis?.cancel();
-    AudioService.speak(
-      AudioService.SARCASM.wrong[
-      Math.floor(Math.random() * AudioService.SARCASM.wrong.length)
-      ],
-      "sarcastic"
-    );
+    AudioService.cancel();
+    AudioService.speak(coachLine('wrong'), "soft");
 
     feedbackTimerRef.current = setTimeout(() => setFeedback(null), 900);
   };
@@ -1085,8 +1073,12 @@ const EmojiRiddle: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const handleCorrect = () => {
     setTryAgain(false);
     AudioService.playEffect('correct');
-    const next = solved + 1; setSolved(next); AudioService.speak("Correct! You're a movie buff!", 'excited');
-    if (next >= puzzles.length) setShowVictory(true); else setCurrentIndex(currentIndex + 1);
+    const next = solved + 1; setSolved(next); AudioService.speak(coachLine('correct'), 'excited');
+    if (next >= puzzles.length) {
+      setShowVictory(true);
+      grantRewards({ xp: 80, coins: 20, silent: true });
+      trackEvent({ type: 'game_win', game: 'emoji' });
+    } else setCurrentIndex(currentIndex + 1);
   };
   return (
     <Screen center>
@@ -1208,16 +1200,9 @@ const EnglishLearningQuest: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const { xp, coins } = englishRewards[modeType];
     const attempts = Math.max(missionAttempts + 1, score + 1, 1);
     const finalScore = modeType === 'READ' ? Math.max(score + 1, 2) : Math.max(score + 1, 3);
-    const nextStats: GameStat = {
-      ...stats,
-      xp: stats.xp + xp,
-      coins: stats.coins + coins,
-      wordQuestProgress: { level: wordLevel + 1, unlocked: true }
-    };
-    if (!nextStats.badges?.includes('English Explorer') && wordLevel >= 2) {
-      nextStats.badges = [...(nextStats.badges || []), 'English Explorer'];
-    }
-    StorageService.saveGameStats(nextStats);
+    updateStats(current => ({ ...current, wordQuestProgress: { level: wordLevel + 1, unlocked: true } }));
+    const nextStats = grantRewards({ xp, coins, badges: wordLevel >= 2 ? ['English Explorer'] : [], silent: true });
+    trackEvent({ type: 'game_win', game: 'english' });
     StorageService.saveEnglishProgress({
       mode: modeType,
       score: finalScore,
@@ -1452,16 +1437,18 @@ const EnglishLearningQuest: React.FC<{ onBack: () => void }> = ({ onBack }) => {
 };
 
 const GamesPage: React.FC = () => {
-  const [activeGame, setActiveGame] = useState<'MATH' | 'GUESS' | 'SEARCH' | 'CROSSWORD' | 'MOUNTAIN' | 'ENGLISH' | null>(null);
+  const [activeGame, setActiveGame] = useState<'MATH' | 'GUESS' | 'SEARCH' | 'CROSSWORD' | 'MOUNTAIN' | 'ENGLISH' | 'SPEED' | null>(null);
+  if (activeGame === 'SPEED') return <SpeedTrail onBack={() => setActiveGame(null)} />;
   if (activeGame === 'MATH') return <MathGalaxy onBack={() => setActiveGame(null)} />;
   if (activeGame === 'GUESS') return <EmojiRiddle onBack={() => setActiveGame(null)} />;
   if (activeGame === 'SEARCH') return <WordSearchGame onBack={() => setActiveGame(null)} />;
   if (activeGame === 'CROSSWORD') return <CrosswordPro onBack={() => setActiveGame(null)} />;
-  if (activeGame === 'MOUNTAIN') return <MultiplicationMountain onQuit={() => setActiveGame(null)} onComplete={() => setActiveGame(null)} />;
+  if (activeGame === 'MOUNTAIN') return <MultiplicationMountain onQuit={() => setActiveGame(null)} />;
   if (activeGame === 'ENGLISH') return <EnglishLearningQuest onBack={() => setActiveGame(null)} />;
   const games = [
     { id: 'ENGLISH', icon: BookOpen, title: 'English Quest AI' },
     { id: 'MATH', icon: Orbit, title: 'Math Galaxy' },
+    { id: 'SPEED', icon: Zap, title: 'Speed Trail' },
     { id: 'MOUNTAIN', icon: Mountain, title: 'Multiplication Mountain' },
     { id: 'SEARCH', icon: Search, title: 'Word Search' },
     { id: 'CROSSWORD', icon: Grid, title: 'Crossword Pro' },
@@ -1485,9 +1472,8 @@ const GamesPage: React.FC = () => {
 // --- MULTIPLICATION MOUNTAIN (Enhanced with endless Summit Challenge) ---
 
 const MultiplicationMountain: React.FC<{
-  onComplete: (xp: number, coins: number) => void;
   onQuit: () => void;
-}> = ({ onComplete, onQuit }) => {
+}> = ({ onQuit }) => {
   const { locale } = useI18n();
   const loc = (locale === 'de' ? 'de' : 'en') as 'en' | 'de';
 
@@ -1507,6 +1493,24 @@ const MultiplicationMountain: React.FC<{
   const [summitGameOver, setSummitGameOver] = useState(false);
 
   const progress = getMountainProgress();
+
+  // Rewards land the moment something is achieved, so leaving early never loses them.
+  const reachCamp = (camp: number) => {
+    saveMountainStage(camp + 1);
+    grantRewards({ xp: 50, coins: 10, source: loc === 'de' ? `Lager ${camp} erreicht` : `Camp ${camp} reached` });
+    trackEvent({ type: 'mountain_camp', camp });
+  };
+  const conquerMountain = () => {
+    completeMountain();
+    grantRewards({ xp: 500, coins: 250, badges: ['Mountain Conqueror'], silent: true });
+    trackEvent({ type: 'game_win', game: 'mountain' });
+  };
+  const endSummit = (finalScore: number) => {
+    saveSummitHighScore(finalScore);
+    if (finalScore > 0) grantRewards({ xp: finalScore * 10, coins: finalScore * 2, source: loc === 'de' ? 'Gipfelrunde' : 'Summit round' });
+    trackEvent({ type: 'summit_round', score: finalScore });
+    if (finalScore >= 10) trackEvent({ type: 'game_win', game: 'summit' });
+  };
 
   const nextClimbQuestion = (s: number, st: number) => {
     const q = generateMountainQuestion(s, st, loc);
@@ -1557,6 +1561,7 @@ const MultiplicationMountain: React.FC<{
       if (newStreak > bestStreak) setBestStreak(newStreak);
       setFeedback(loc === 'de' ? 'Gut geklettert! 🏔️' : 'Great climb! 🏔️');
       markMathAnswered(question.hash);
+      trackEvent({ type: 'math_answer', game: 'mountain', correct: true, kind: question.type, streak: newStreak });
 
       if (newStreak % 5 === 0) {
         AudioService.speak(
@@ -1568,7 +1573,7 @@ const MultiplicationMountain: React.FC<{
       if (newScore >= stage * 5) {
         if (stage < 5) {
           const nextCamp = MOUNTAIN_CAMPS[stage];
-          saveMountainStage(stage + 1);
+          reachCamp(stage);
           AudioService.speak(
             loc === 'de' ? `Lager ${stage} erreicht! Weiter zum ${nextCamp.name[loc]}!` : `Camp ${stage} reached! Moving to ${nextCamp.name[loc]}!`,
             'excited'
@@ -1577,7 +1582,7 @@ const MultiplicationMountain: React.FC<{
           setScore(0);
           setTimeout(() => nextClimbQuestion(stage + 1, newStreak), 600);
         } else {
-          completeMountain();
+          conquerMountain();
           setShowVictory(true);
           AudioService.speak(
             loc === 'de' ? 'Glückwunsch! Du hast den Berg bezwungen!' : "Congratulations! You've conquered the Mountain!",
@@ -1590,6 +1595,7 @@ const MultiplicationMountain: React.FC<{
     } else {
       setShake(true);
       setStreak(0);
+      trackEvent({ type: 'math_answer', game: 'mountain', correct: false, kind: question.type, streak: 0 });
       setFeedback(loc === 'de' ? 'Ausgerutscht! Nochmal.' : 'Slip! Try again.');
       AudioService.speak(loc === 'de' ? 'Vorsichtig! Halt dich fest.' : 'Careful! Watch your footing.', 'soft');
       setTimeout(() => setShake(false), 500);
@@ -1629,12 +1635,11 @@ const MultiplicationMountain: React.FC<{
       <ActivityResult
         title={loc === 'de' ? 'Berg bezwungen' : 'Mountain climbed'}
         icon={Mountain}
-        stats={[{ label: loc === 'de' ? 'Lager' : 'Camps', value: '5/5' }]}
         badge={loc === 'de' ? 'Gipfel freigeschaltet' : 'Summit unlocked'}
         nextLabel={loc === 'de' ? 'Weiter' : 'Continue'}
         exitLabel={gamesBack}
+        stats={[{ label: loc === 'de' ? 'Lager' : 'Camps', value: '5/5' }, { label: 'XP', value: '+500' }, { label: loc === 'de' ? 'Münzen' : 'Coins', value: '+250' }]}
         onNext={() => {
-          onComplete(500, 250);
           setMode('MENU');
           setShowVictory(false);
         }}
@@ -1693,6 +1698,7 @@ const MultiplicationMountain: React.FC<{
                         setStreak(newStreak);
                         if (newStreak > bestStreak) setBestStreak(newStreak);
                         markMathAnswered(question.hash);
+                        trackEvent({ type: 'math_answer', game: 'summit', correct: true, kind: question.type, streak: newStreak });
                         setFeedback(loc === 'de' ? 'Richtig! ⚡' : 'Correct! ⚡');
                         AudioService.playEffect('correct');
                         if (newStreak % 10 === 0) {
@@ -1702,13 +1708,14 @@ const MultiplicationMountain: React.FC<{
                       } else {
                         const newLives = summitLives - 1;
                         setSummitLives(newLives);
+                        trackEvent({ type: 'math_answer', game: 'summit', correct: false, kind: question.type, streak: 0 });
                         setStreak(0);
                         setShake(true);
                         setFeedback(loc === 'de' ? `Falsch! ${question.answer}` : `Wrong! ${question.answer}`);
                         AudioService.playEffect('wrong');
                         setTimeout(() => setShake(false), 500);
                         if (newLives <= 0) {
-                          saveSummitHighScore(summitScore);
+                          endSummit(summitScore);
                           setSummitGameOver(true);
                         } else {
                           setTimeout(() => nextSummitQuestion(summitScore), 1000);
@@ -1724,14 +1731,15 @@ const MultiplicationMountain: React.FC<{
                         if (newStreak > bestStreak) setBestStreak(newStreak);
                         setFeedback(loc === 'de' ? 'Gut geklettert! 🏔️' : 'Great climb! 🏔️');
                         markMathAnswered(question.hash);
+                        trackEvent({ type: 'math_answer', game: 'mountain', correct: true, kind: question.type, streak: newStreak });
                         if (newScore >= stage * 5) {
                           if (stage < 5) {
-                            saveMountainStage(stage + 1);
+                            reachCamp(stage);
                             setStage(stage + 1);
                             setScore(0);
                             setTimeout(() => nextClimbQuestion(stage + 1, newStreak), 600);
                           } else {
-                            completeMountain();
+                            conquerMountain();
                             setShowVictory(true);
                           }
                         } else {
@@ -1740,6 +1748,7 @@ const MultiplicationMountain: React.FC<{
                       } else {
                         setShake(true);
                         setStreak(0);
+                        trackEvent({ type: 'math_answer', game: 'mountain', correct: false, kind: question.type, streak: 0 });
                         setFeedback(loc === 'de' ? 'Ausgerutscht!' : 'Slip!');
                         AudioService.playEffect('wrong');
                         setTimeout(() => setShake(false), 500);

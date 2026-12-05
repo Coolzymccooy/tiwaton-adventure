@@ -2,6 +2,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { StorageService } from '../services/storage';
 import { AIService } from '../services/ai';
+import { grantRewards, trackEvent } from '../services/progress';
+import { coachLine } from '../services/coach';
 import { AudioService } from '../services/audio';
 import {
   Check, Trophy,
@@ -203,8 +205,9 @@ const ActivitiesPage: React.FC = () => {
     if (selectedTier === 5 && eternalTimer === 0 && mode === 'PLAYING' && !showResult) {
       stopRound();
       setEternalHighScore(selectedWorldId, score);
+      finishEternal(score);
       setShowResult(true);
-      AudioService.speak(`Time's up! Your streak: ${score} questions.`);
+      AudioService.speak(`Time's up! You answered ${score} in a row. Brilliant!`, 'excited');
     }
   }, [eternalTimer, selectedTier, mode, score, selectedWorldId, showResult, stopRound]);
 
@@ -222,7 +225,8 @@ const ActivitiesPage: React.FC = () => {
       AudioService.playEffect('correct');
       setScore(s => s + 1);
       setStreak(s => s + 1);
-      AudioService.speak(currentQ.funnyComment || "Brilliant! Correct!");
+      trackEvent({ type: 'quiz_answer', correct: true, streak: streak + 1 });
+      AudioService.speak(currentQ.funnyComment || coachLine('correct'), 'excited');
 
       // Reset eternal timer on correct answer
       if (selectedTier === 5) setEternalTimer(15);
@@ -232,6 +236,7 @@ const ActivitiesPage: React.FC = () => {
       AudioService.playEffect('wrong');
       setStreak(0);
       setShowCorrection(true);
+      trackEvent({ type: 'quiz_answer', correct: false, streak: 0 });
 
       // Eternal scroll: wrong answer = game over
       if (selectedTier === 5) {
@@ -240,8 +245,9 @@ const ActivitiesPage: React.FC = () => {
           stopRound();
           setShowCorrection(false);
           setEternalHighScore(selectedWorldId, score);
+          finishEternal(score);
           setShowResult(true);
-          AudioService.speak(`Game over! Your score: ${score}`);
+          AudioService.speak(`Great run! You scored ${score}.`, 'excited');
         }, 2500);
         return;
       }
@@ -261,8 +267,9 @@ const ActivitiesPage: React.FC = () => {
       // Eternal scroll: ran out of batch — game over (won!)
       stopRound();
       setEternalHighScore(selectedWorldId, roundScore);
+      finishEternal(roundScore);
       setShowResult(true);
-      AudioService.speak(`Incredible! You answered every question! Score: ${roundScore}`);
+      AudioService.speak(`Incredible! You answered every question! Score: ${roundScore}`, 'excited');
     } else {
       // Normal tier: evaluate pass/fail
       const tierDef = SCROLL_TIERS[selectedTier - 1];
@@ -271,7 +278,8 @@ const ActivitiesPage: React.FC = () => {
       stopRound();
       if (passed) {
         completeWorldTier(selectedWorldId, selectedTier);
-        const newStats = { ...stats };
+        const newStats = StorageService.getGameStats();
+        const badgesBefore = newStats.badges.length;
         const bibleIdx = newStats.quizProgress.findIndex(p => p.category === 'Bible');
         const currentWorldIdx = BIBLE_WORLDS.findIndex(w => w.id === selectedWorldId);
 
@@ -283,7 +291,7 @@ const ActivitiesPage: React.FC = () => {
         }
 
         const xpReward = selectedTier * 50 + 100; // tier 1=150, tier 2=200, etc.
-        newStats.xp += xpReward;
+        const coinReward = selectedTier * 10 + 15;
         const badge = BIBLE_WORLDS[currentWorldIdx]?.badge;
         if (badge && !newStats.badges.includes(badge)) newStats.badges.push(badge);
 
@@ -293,14 +301,34 @@ const ActivitiesPage: React.FC = () => {
           if (!newStats.badges.includes(tierBadge)) newStats.badges.push(tierBadge);
         }
 
+        const earnedBadges = newStats.badges.slice(badgesBefore);
+        newStats.badges = newStats.badges.slice(0, badgesBefore);
         StorageService.saveGameStats(newStats);
+        grantRewards({ xp: xpReward, coins: coinReward, badges: earnedBadges, silent: true });
+        trackEvent({
+          type: 'quiz_round', world: selectedWorldId, tier: selectedTier, passed: true,
+          perfect: roundScore === questions.length, badgeEarned: earnedBadges.length > 0,
+          score: roundScore, total: questions.length,
+        });
         setShowResult(true);
-        AudioService.speak(badge ? `Masterful! You earned the ${badge} badge!` : 'Well done!');
+        AudioService.speak(badge ? `Masterful! You earned the ${badge} badge!` : coachLine('complete'), 'excited');
       } else {
+        trackEvent({
+          type: 'quiz_round', world: selectedWorldId, tier: selectedTier, passed: false,
+          perfect: false, badgeEarned: false, score: roundScore, total: questions.length,
+        });
         setShowResult(true);
-        AudioService.speak("Tough round! Let's study more and try again.");
+        AudioService.speak("Tough round! Every try makes you stronger. Let's go again.", 'soft');
       }
     }
+  };
+
+  const finishEternal = (finalScore: number) => {
+    if (finalScore > 0) grantRewards({ xp: finalScore * 15, coins: finalScore * 3, silent: true });
+    trackEvent({
+      type: 'quiz_round', world: selectedWorldId, tier: 5, passed: finalScore >= 10,
+      perfect: false, badgeEarned: false, score: finalScore, total: finalScore,
+    });
   };
 
   const exitToMenu = () => {

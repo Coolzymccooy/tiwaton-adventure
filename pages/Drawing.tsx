@@ -12,6 +12,7 @@ import {
 import { StorageService } from '../services/storage';
 import { AIService } from '../services/ai';
 import { ApiRequestError } from '../services/api';
+import { grantRewards, trackEvent } from '../services/progress';
 import { AudioService } from '../services/audio';
 import { Drawing, AppMode, View } from '../types';
 import { useI18n } from '../i18n/I18nProvider';
@@ -490,7 +491,11 @@ const DrawingPage: React.FC<DrawingPageProps> = ({ onNavigate }) => {
     });
   };
 
+  // Colours used since the last gallery save, for the "Color Master" daily quest.
+  const colorsUsedRef = useRef<Set<string>>(new Set());
+
   const updateChallengeStats = (updates: Partial<ChallengeStats> & { toolUsed?: ToolType; colorUsed?: string }) => {
+    if (updates.colorUsed) colorsUsedRef.current.add(updates.colorUsed.toLowerCase());
     if (!activeChallenge) return;
     setChallengeStats(prev => {
       if (!prev) return prev;
@@ -542,6 +547,11 @@ const DrawingPage: React.FC<DrawingPageProps> = ({ onNavigate }) => {
         setSaveMessage(`Saved ${newDrawing.title} v${newDrawing.version} to gallery`);
         setProjectVersion(prev => prev + 1);
         AudioService.speak("Saved to gallery!");
+        if (!isMagic) {
+          grantRewards({ xp: 30, coins: 5, source: 'Drawing saved' });
+          trackEvent({ type: 'drawing_saved', colorsUsed: colorsUsedRef.current.size });
+          colorsUsedRef.current = new Set();
+        }
         if (!isMagic && !activeChallenge) setShowGallery(true);
       } catch (error) {
         console.error('Drawing save failed', error);
@@ -617,6 +627,11 @@ const DrawingPage: React.FC<DrawingPageProps> = ({ onNavigate }) => {
       AudioService.playEffect('click');
       AudioService.speak("Nice try. You earned a practice star and saved your work.");
     }
+
+    const missionCleared = clearedChallenge && (aiJudgement?.matchedPrompt ?? true);
+    const missionXp = { Rookie: 100, Brave: 175, Legend: 275 }[activeChallenge.difficulty] * (missionCleared ? 1 : 0.4);
+    grantRewards({ xp: missionXp, coins: Math.round(missionXp / 5), badges: missionCleared ? [activeChallenge.reward] : [], source: activeChallenge.title });
+    trackEvent({ type: 'studio_mission', difficulty: activeChallenge.difficulty, cleared: missionCleared, stars });
 
     setChallengeResult({
       title: activeChallenge.title,

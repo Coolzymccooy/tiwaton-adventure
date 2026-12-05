@@ -1,3 +1,6 @@
+import { StorageService } from './storage';
+import { updateStats } from './progress';
+import type { GameStat } from '../types';
 /**
  * Math Engine — expanded question generation for Multiplication Mountain.
  *
@@ -290,34 +293,44 @@ function generateByType(
 
 // ─── PROGRESS TRACKING ───
 
+// Mountain progress is kept in localStorage (instant, works offline) and mirrored
+// into gameStats.journey so it follows the child to other devices.
+
+const readLocalNumber = (key: string, fallback: number) => {
+  try { return Number(localStorage.getItem(key) || String(fallback)); } catch { return fallback; }
+};
+
 export function getMountainProgress(): { stage: number; completed: boolean; summitHighScore: number } {
-  try {
-    return {
-      stage: Number(localStorage.getItem('tiwaton_mountain_stage') || '1'),
-      completed: localStorage.getItem('tiwaton_mountain_completed') === 'true',
-      summitHighScore: Number(localStorage.getItem('tiwaton_summit_highscore') || '0'),
-    };
-  } catch {
-    return { stage: 1, completed: false, summitHighScore: 0 };
-  }
+  const journey = StorageService.getGameStats().journey || {};
+  let completedLocal = false;
+  try { completedLocal = localStorage.getItem('tiwaton_mountain_completed') === 'true'; } catch { /* blocked */ }
+  return {
+    stage: Math.max(readLocalNumber('tiwaton_mountain_stage', 1), journey.mountainStage || 1),
+    completed: completedLocal || Boolean(journey.mountainCompleted),
+    summitHighScore: Math.max(readLocalNumber('tiwaton_summit_highscore', 0), journey.summitHighScore || 0),
+  };
 }
+
+const mirrorJourney = (patch: (j: NonNullable<GameStat['journey']>) => NonNullable<GameStat['journey']>) =>
+  updateStats(stats => ({ ...stats, journey: patch({ ...(stats.journey || {}) }) }));
 
 export function saveMountainStage(stage: number): void {
   try {
-    const current = Number(localStorage.getItem('tiwaton_mountain_stage') || '1');
-    if (stage > current) localStorage.setItem('tiwaton_mountain_stage', String(stage));
+    if (stage > readLocalNumber('tiwaton_mountain_stage', 1)) localStorage.setItem('tiwaton_mountain_stage', String(stage));
   } catch { /* noop */ }
+  mirrorJourney(j => ({ ...j, mountainStage: Math.max(j.mountainStage || 1, stage) }));
 }
 
 export function completeMountain(): void {
   try { localStorage.setItem('tiwaton_mountain_completed', 'true'); } catch { /* noop */ }
+  mirrorJourney(j => ({ ...j, mountainCompleted: true }));
 }
 
 export function saveSummitHighScore(score: number): void {
   try {
-    const current = Number(localStorage.getItem('tiwaton_summit_highscore') || '0');
-    if (score > current) localStorage.setItem('tiwaton_summit_highscore', String(score));
+    if (score > readLocalNumber('tiwaton_summit_highscore', 0)) localStorage.setItem('tiwaton_summit_highscore', String(score));
   } catch { /* noop */ }
+  mirrorJourney(j => ({ ...j, summitHighScore: Math.max(j.summitHighScore || 0, score) }));
 }
 
 // ─── ANSWERED TRACKING ───

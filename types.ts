@@ -82,6 +82,27 @@ export interface GameStat {
     level: number;
     unlocked: boolean;
   };
+  /** Explorer kit bought with coins. `equipped` maps slot → item id. */
+  explorer?: {
+    owned: string[];
+    equipped: Record<string, string>;
+  };
+  /** Times-table speed (Speed Trail). See services/fact-speed.ts. */
+  speed?: {
+    facts: Record<string, [number, number, number, number]>;
+    recent: number[];
+    best?: { score: number; times: number[]; day: number };
+    rank?: string;
+    tables?: number[];
+  };
+  /** Progress that used to live only in one browser; kept here so it follows the child. */
+  journey?: {
+    mountainStage?: number;
+    mountainCompleted?: boolean;
+    summitHighScore?: number;
+    streak?: { count: number; lastDate: string; freezes: number; best?: number };
+    quests?: { date: string; done: string[] };
+  };
 }
 
 export interface Drawing {

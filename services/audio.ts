@@ -1,12 +1,98 @@
 // services/audio.ts
-// ULTIMATE VERSION: Enhanced with Neural/Online voice priority and dramatic character prosody.
+// Speech and sound effects.
+//
+// Speech uses free neural voices from our server (/api/tts, Microsoft Edge voices,
+// same approach as BiblefuelStudio) so every device hears the same friendly
+// characters. If a clip can't be fetched or played, that sentence falls back to the
+// browser's built-in voice, so speech never stops working.
+
+import { apiUrl } from './api';
 
 export type Mood = 'neutral' | 'excited' | 'sarcastic' | 'soft' | 'system';
+export type VoiceCharacter = 'coach' | 'narrator' | 'hero' | 'elder';
 
 interface QueueItem {
   text: string;
-  mood?: Mood;
-  voicePriority?: string[];
+  mood: Mood;
+  voice: VoiceCharacter;
+  clip: Promise<string | null>;
+}
+
+const CLIP_TIMEOUT_MS = 5000;
+const MAX_CACHED_CLIPS = 120;
+const SILENT_MP3 = 'data:audio/mpeg;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjYwLjE2LjEwMAAAAAAAAAAAAAAA//OEwAAAAAAAAAAAAEluZm8AAAAPAAAABQAAAqAAbW1tbW1tbW1tbW1tbW1tbW1tbZKSkpKSkpKSkpKSkpKSkpKSkpKStra2tra2tra2tra2tra2tra2trbb29vb29vb29vb29vb29vb29vb2///////////////////////////AAAAAExhdmM2MC4zMQAAAAAAAAAAAAAAACQEUAAAAAAAAAKgvT9A1gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA//NExAAAAANIAAAAAExBTUUzLjEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMu//NExFMAAANIAAAAADEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVTEFNRTMu//NExKYAAANIAAAAADEwMFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NExKwAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//NExKwAAANIAAAAAFVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV';
+
+const clipCache = new Map<string, Promise<string | null>>();
+let player: HTMLAudioElement | null = null;
+let generation = 0;
+let neuralFailures = 0;
+
+const readTtsSetting = () => {
+  try { return localStorage.getItem('tts_enabled') !== 'false'; } catch { return true; }
+};
+
+function getPlayer(): HTMLAudioElement | null {
+  if (typeof Audio === 'undefined') return null;
+  if (!player) {
+    player = new Audio();
+    player.preload = 'auto';
+  }
+  return player;
+}
+
+// iOS and some Android browsers only let audio play after a tap. Play a silent
+// clip on the first tap so later speech (often started from timers) is allowed.
+if (typeof window !== 'undefined') {
+  const unlock = () => {
+    const el = getPlayer();
+    if (el) {
+      el.src = SILENT_MP3;
+      el.play().catch(() => { /* still locked; fallback voice will be used */ });
+    }
+    window.removeEventListener('pointerdown', unlock);
+    window.removeEventListener('keydown', unlock);
+  };
+  window.addEventListener('pointerdown', unlock, { once: true });
+  window.addEventListener('keydown', unlock, { once: true });
+}
+
+function fetchClip(text: string, mood: Mood, voice: VoiceCharacter, locale: string): Promise<string | null> {
+  // Stop asking the server for this session if it keeps failing.
+  if (neuralFailures >= 3) return Promise.resolve(null);
+
+  const lang = locale === 'de' ? 'de' : 'en';
+  const key = `${voice}|${mood}|${lang}|${text}`;
+  const cached = clipCache.get(key);
+  if (cached) {
+    clipCache.delete(key);
+    clipCache.set(key, cached);
+    return cached;
+  }
+
+  const params = new URLSearchParams({ text, voice, mood, lang });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), CLIP_TIMEOUT_MS);
+  const clip = fetch(apiUrl(`/api/tts?${params}`), { signal: controller.signal })
+    .then(async res => {
+      if (!res.ok) throw new Error(`TTS ${res.status}`);
+      const blob = await res.blob();
+      neuralFailures = 0;
+      return URL.createObjectURL(blob);
+    })
+    .catch(() => {
+      neuralFailures += 1;
+      clipCache.delete(key);
+      return null;
+    })
+    .finally(() => clearTimeout(timer));
+
+  clipCache.set(key, clip);
+  while (clipCache.size > MAX_CACHED_CLIPS) {
+    const [oldKey, oldClip] = clipCache.entries().next().value as [string, Promise<string | null>];
+    clipCache.delete(oldKey);
+    oldClip.then(url => { if (url) URL.revokeObjectURL(url); });
+  }
+  return clip;
 }
 
 export const AudioService = {
@@ -14,62 +100,43 @@ export const AudioService = {
     queue: [] as QueueItem[],
     isSpeaking: false,
     locale: 'en',
-    heartbeat: null as any,
-    ttsEnabled: localStorage.getItem('tts_enabled') !== 'false',
-    watchdog: null as any,
-  },
-
-  SARCASM: {
-    correct: [
-      "SENSATIONAL! I'm genuinely shocked you got that right.",
-      "Calculating... Yup, correct. Even a broken clock is right twice a day!",
-      "Wow. You found the correct answer. The universe is full of mysteries.",
-      "Correct! I'll update my 'Surprise' database immediately.",
-      "Brilliant. Truly. I'm wiping a digital tear from my eye."
-    ],
-    wrong: [
-      "SYSTEM ERROR: Logic not found. Try turning your brain off and on again?",
-      "Interesting choice. Wrong, but interesting.",
-      "Incorrect. But hey, it was a very creative failure!",
-      "Not even close. Shall we try using our thinking cap this time?",
-      "Wrong! But don't worry, even I was poorly programmed once."
-    ],
-    completion: [
-      "Objective complete! Even my processors are impressed.",
-      "Mission accomplished. You're actually getting good at this.",
-      "Done! I'll stop the sarcastic commentary... for now.",
-      "Victory! Though let's be honest, I did most of the heavy lifting."
-    ]
+    ttsEnabled: readTtsSetting(),
+    watchdog: null as ReturnType<typeof setTimeout> | null,
   },
 
   setLocale: (lang: string) => {
     AudioService.private.locale = lang;
   },
 
-  speak: (text: string, mood: Mood = 'neutral') => {
-    if (!AudioService.private.ttsEnabled) return;
+  speak: (text: string, mood: Mood = 'neutral', voice: VoiceCharacter = 'coach') => {
+    if (!AudioService.private.ttsEnabled || !text) return;
 
-    // Strip punctuation and formatting that TTS often reads out literally
     const cleanText = text
       .replace(/["*~_`#]/g, '')
       .replace(/--/g, ', ')
+      .replace(/\p{Extended_Pictographic}/gu, '')
       .replace(/\s+/g, ' ')
       .trim();
+    if (!cleanText) return;
 
-    // Split long text into sentences for better pacing and reliability
-    // Split by punctuation followed by space or newline
+    // Sentence-sized chunks start playing sooner and are reused more often from cache.
     const chunks = cleanText.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+(?:\s+|$)/g) || [cleanText];
-
+    const locale = AudioService.private.locale;
     chunks.forEach(chunk => {
       const trimmed = chunk.trim();
       if (trimmed) {
-        AudioService.private.queue.push({ text: trimmed, mood });
+        // Start fetching every chunk now so the next one is ready when the last ends.
+        AudioService.private.queue.push({ text: trimmed, mood, voice, clip: fetchClip(trimmed, mood, voice, locale) });
       }
     });
 
-    if (!AudioService.private.isSpeaking) {
-      AudioService.processQueue();
-    }
+    if (!AudioService.private.isSpeaking) AudioService.processQueue();
+  },
+
+  /** Warm the cache for lines that will be spoken soon (e.g. the next question). */
+  preload: (text: string, mood: Mood = 'neutral', voice: VoiceCharacter = 'coach') => {
+    if (!AudioService.private.ttsEnabled || !text) return;
+    fetchClip(text.trim(), mood, voice, AudioService.private.locale);
   },
 
   playEffect: (effect: 'correct' | 'wrong' | 'click' | 'popup' | 'achievement') => {
@@ -80,145 +147,92 @@ export const AudioService = {
       popup: 'https://assets.mixkit.co/active_storage/sfx/2019/2019-preview.mp3',
       achievement: 'https://assets.mixkit.co/active_storage/sfx/2020/2020-preview.mp3'
     };
-
-    const audio = new Audio(urls[effect]);
-    audio.volume = 0.3;
-    audio.play().catch(() => { });
+    try {
+      const audio = new Audio(urls[effect]);
+      audio.volume = 0.3;
+      audio.play().catch(() => { });
+    } catch { /* no audio support */ }
   },
 
   cancel: () => {
-    window.speechSynthesis.cancel();
+    generation += 1;
     AudioService.private.queue = [];
     AudioService.private.isSpeaking = false;
-    if (AudioService.private.heartbeat) clearInterval(AudioService.private.heartbeat);
     if (AudioService.private.watchdog) clearTimeout(AudioService.private.watchdog);
+    const el = player;
+    if (el) {
+      el.onended = null;
+      el.onerror = null;
+      el.pause();
+    }
+    try { window.speechSynthesis?.cancel(); } catch { /* unsupported */ }
   },
 
   toggleTTS: () => {
     AudioService.private.ttsEnabled = !AudioService.private.ttsEnabled;
-    localStorage.setItem('tts_enabled', String(AudioService.private.ttsEnabled));
-    if (!AudioService.private.ttsEnabled) {
-      AudioService.cancel();
-    }
+    try { localStorage.setItem('tts_enabled', String(AudioService.private.ttsEnabled)); } catch { /* blocked */ }
+    if (!AudioService.private.ttsEnabled) AudioService.cancel();
     return AudioService.private.ttsEnabled;
   },
 
   isEnabled: () => AudioService.private.ttsEnabled,
 
   processQueue: async () => {
-    if (AudioService.private.queue.length === 0) {
+    const item = AudioService.private.queue.shift();
+    if (!item) {
       AudioService.private.isSpeaking = false;
-      if (AudioService.private.heartbeat) clearInterval(AudioService.private.heartbeat);
       return;
     }
-
-    // ENSURE HIGH QUALITY VOICES ARE READY
-    let voices = window.speechSynthesis.getVoices();
-
-    // Neural voices often load slightly after the initial request
-    const hasNeural = voices.some(v => v.name.toLowerCase().includes('online') || v.name.toLowerCase().includes('natural'));
-    if (!hasNeural) {
-      // Wait up to 250ms for better voices to arrive
-      await new Promise(r => setTimeout(r, 250));
-      voices = window.speechSynthesis.getVoices();
-    }
-
-    if (voices.length === 0) {
-      window.speechSynthesis.onvoiceschanged = () => {
-        window.speechSynthesis.onvoiceschanged = null;
-        AudioService.processQueue();
-      };
-      return;
-    }
-
     AudioService.private.isSpeaking = true;
-    const { text, mood } = AudioService.private.queue.shift()!;
-    const utterance = new SpeechSynthesisUtterance(text);
+    const myGeneration = generation;
 
-    // ULTIMATE VOICE SELECTION
-    // Prioritize Microsoft Online (Neural) and Google Natural voices
-    const ultraPatterns = ['online', 'neural', 'natural'];
-    const premiumPatterns = ['premium', 'google', 'samantha', 'en-us', 'en-gb'];
-
-    let selectedVoice = voices.find(v =>
-      ultraPatterns.some(p => v.name.toLowerCase().includes(p)) && v.lang.startsWith('en')
-    );
-
-    if (!selectedVoice) {
-      selectedVoice = voices.find(v =>
-        premiumPatterns.some(p => v.name.toLowerCase().includes(p)) && v.lang.startsWith('en')
-      );
-    }
-
-    if (!selectedVoice) {
-      selectedVoice = voices.find(v => v.lang.startsWith('en'));
-    }
-
-    if (selectedVoice) {
-      utterance.voice = selectedVoice;
-      utterance.lang = selectedVoice.lang;
-    }
-
-    // DRAMATIC CHARACTER PROSODY
-    const locale = AudioService.private.locale || 'en';
-    const wordCount = text.split(/\s+/).length;
-
-    let rate = wordCount > 20 ? 0.98 : 0.92;
-    let pitch = 1.0;
-
-    if (locale === 'de') {
-      rate = 0.88;
-      pitch = 1.0;
-    } else if (mood === 'sarcastic') {
-      // Sarcasm: Slow, dragging, low energy, slightly deeper bored pitch
-      rate = 0.72;
-      pitch = 0.8;
-    } else if (mood === 'excited') {
-      // Excited: Fast-paced, high energy, higher pitch
-      rate = 1.15;
-      pitch = 1.25;
-    } else if (mood === 'soft') {
-      rate = 0.8;
-      pitch = 0.9;
-    }
-
-    utterance.rate = rate;
-    utterance.pitch = pitch;
-
-    // PUNCTUATION PACING (Natural breathing)
-    utterance.onend = () => {
+    const next = (pause = 120) => {
+      if (myGeneration !== generation) return;
       if (AudioService.private.watchdog) clearTimeout(AudioService.private.watchdog);
-      let delay = 350;
-      if (text.endsWith('!') || text.endsWith('?')) delay = 750;
-      if (text.endsWith('.')) delay = 500;
-
-      setTimeout(() => AudioService.processQueue(), delay);
+      setTimeout(() => { if (myGeneration === generation) AudioService.processQueue(); }, pause);
     };
 
-    // Watchdog to prevent hanging if onend doesn't fire
+    // Never get stuck on one sentence.
     if (AudioService.private.watchdog) clearTimeout(AudioService.private.watchdog);
-    AudioService.private.watchdog = setTimeout(() => {
-      if (AudioService.private.isSpeaking) {
-        console.warn("TTS Watchdog triggered: forcing next chunk");
-        AudioService.processQueue();
-      }
-    }, 15000); // 15s timeout per chunk
+    AudioService.private.watchdog = setTimeout(() => next(0), 15000);
 
-    utterance.onerror = (e) => {
-      console.warn("TTS Error:", e);
-      AudioService.private.isSpeaking = false;
-      AudioService.processQueue();
+    const url = await item.clip;
+    if (myGeneration !== generation) return; // cancelled while fetching
+
+    const el = getPlayer();
+    if (url && el) {
+      el.onended = () => next();
+      el.onerror = () => AudioService.speakWithDevice(item, next);
+      el.src = url;
+      el.play().catch(() => AudioService.speakWithDevice(item, next));
+      return;
+    }
+    AudioService.speakWithDevice(item, next);
+  },
+
+  /** Fallback: the browser's own voice, tuned a little per mood. */
+  speakWithDevice: (item: QueueItem, done: (pause?: number) => void) => {
+    const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined;
+    if (!synth) { done(0); return; }
+
+    const voices = synth.getVoices();
+    const lang = AudioService.private.locale === 'de' ? 'de' : 'en';
+    const preferred = ['online', 'neural', 'natural', 'google', 'samantha'];
+    const voice =
+      voices.find(v => v.lang.startsWith(lang) && preferred.some(p => v.name.toLowerCase().includes(p))) ||
+      voices.find(v => v.lang.startsWith(lang));
+
+    const utterance = new SpeechSynthesisUtterance(item.text);
+    if (voice) { utterance.voice = voice; utterance.lang = voice.lang; }
+
+    const tuning: Record<Mood, [number, number]> = {
+      neutral: [0.95, 1.05], excited: [1.08, 1.2], soft: [0.85, 1.0], sarcastic: [0.9, 1.0], system: [1.0, 1.0],
     };
-
-    // Heartbeat fix for Chromium (prevents cuts on long text)
-    if (AudioService.private.heartbeat) clearInterval(AudioService.private.heartbeat);
-    AudioService.private.heartbeat = setInterval(() => {
-      if (window.speechSynthesis.speaking) {
-        window.speechSynthesis.pause();
-        window.speechSynthesis.resume();
-      }
-    }, 8000);
-
-    window.speechSynthesis.speak(utterance);
+    const [rate, pitch] = tuning[item.mood] || tuning.neutral;
+    utterance.rate = rate;
+    utterance.pitch = item.voice === 'coach' || item.voice === 'hero' ? pitch + 0.1 : pitch;
+    utterance.onend = () => done(item.text.endsWith('?') || item.text.endsWith('!') ? 400 : 250);
+    utterance.onerror = () => done(0);
+    synth.speak(utterance);
   },
 };

@@ -1,6 +1,6 @@
 # Agent Handoff Memory — Production Readiness and Next To-Dos
 
-Last updated: 2026-06-16
+Last updated: 2026-12-04
 
 ## Production status
 
@@ -53,6 +53,33 @@ Validated locally:
    - Local daily path cache.
    - Local learning streak cache.
    - Parent/Teacher dashboard summaries.
+
+## Engagement loop and voice (2026-12-04)
+
+- **All rewards go through `services/progress.ts`.** Use `grantRewards()` for XP/coins/badges and `updateStats()` for other progress. Both read the latest stats first. Do not spread a `stats` copy from component state into `saveGameStats()`; that overwrote rewards earned elsewhere.
+- **Daily quests complete from real play.** Pages call `trackEvent()`; `QUEST_RULES` in `progress.ts` decide completion. Every quest in `daily-challenges.ts` must have a rule (a test checks this). Finishing all three grants the daily chest (+100 XP, +50 coins).
+- **Daily learning path ticks off when the matching activity is done**, not when the task is tapped.
+- **Streak** lives in `gameStats.journey.streak`. Any XP-earning activity counts. Every 7 days earns a "camp rest" (max 2) that covers a missed day automatically.
+- **Explorer kit (coin shop):** items in `data/explorer-items.ts`, bought with `buyItem()`, shown by `ExplorerAvatar`.
+- **Sync:** XP/coins/badges are written only as `increment()`/`arrayUnion()` deltas. Unsent deltas wait in a per-profile ledger in localStorage (`tiwaton_pending_stats_<id>`) and flush one at a time (overlapping flushes double-count). `subscribeToGameStats()` merges cloud + pending; progress fields take the furthest value. Mountain progress and quest completions are mirrored into `gameStats.journey`.
+- **Voice:** `server/routes/tts.routes.cjs` serves free Microsoft Edge neural voices (client ported from BiblefuelStudio). Characters: coach, narrator, hero, elder. Clips are cached in memory and on disk. `services/audio.ts` plays clips and falls back to browser speech. Coach lines are in `services/coach.ts`: encouraging only, never mocking.
+- Set `EDGE_TTS_ENABLED=false` on the server to turn neural voice off.
+
+### Child sign-in (server-issued tokens)
+- Children sign in with `POST /api/auth/child-login` (`server/routes/auth.routes.cjs`). The server checks the PIN with Firebase Admin and returns a custom token with claims `{ tenantId, childId, childLogin: true }`. The client calls `signInWithCustomToken`, so child sessions can save to Firestore and progress follows them across devices.
+- `App.tsx` checks those claims first in `bootstrapAuthenticatedSession` and restores the child with `StorageService.restoreChildSession()`. Never send a child token user through `syncFromFirestore`.
+- PINs are stored only as `passwordHash` (PBKDF2-SHA256, same format in `services/pin-hash.ts` and `server/lib/pin-hash.cjs`), compared case-insensitively. The server upgrades old plain-text records on first sign-in, and also secures every remaining one each time it starts with `FIREBASE_SERVICE_ACCOUNT` set (`server/lib/secure-children-index.cjs`; turn off with `SECURE_CHILD_INDEX_ON_START=false`). `npm run secure-child-index` does the same by hand.
+- Wrong PINs are limited per IP and per name (15-minute window).
+- `firestore.rules`: `children_index` is readable only by the owning family and rejects a `password` field; a child token may read its own profile and update only `gameStats`, and read/write its own subcollections.
+- If the server has no `FIREBASE_SERVICE_ACCOUNT`, child-login answers 503 and the client falls back to the old browser check, which only works until the new rules are published.
+- Local testing: `VITE_USE_FIREBASE_EMULATORS=true` points the app at the emulators; the server uses them when `FIRESTORE_EMULATOR_HOST`, `FIREBASE_AUTH_EMULATOR_HOST` and `GCLOUD_PROJECT` are set.
+- Remaining limit: names are global keys in `children_index`, so two families with a child of the same name (and no class code) can't both use plain-name sign-in. The rules now stop the second family overwriting the first.
+
+### Speed Trail (times-table speed + ghost race)
+- `components/SpeedTrail.tsx` (Arcade → Speed Trail): 60-second runs on chosen tables, number pad + keyboard, answers check automatically once enough digits are typed.
+- `services/fact-speed.ts`: per-fact speed (3×7 = 7×3) stored in `gameStats.speed`; slow/wrong/unseen facts are picked more (about 2× for a weak fact); ranks from the average of the last 40 answers (a wrong answer counts as 10s), first rank after 20 answers; the best run's answer times are the ghost.
+- Rank-ups play a 7-second 2D cartoon built in Remotion (`remotion/RankUpScene.tsx`, via `components/RankUpCinematic.tsx`): run-in, three jumps with squash/stretch and dust, flag plant, badge drop with shake, letter-by-letter rank name, cheer. The character is `remotion/cartoon/Explorer.tsx`, an SVG rig posed by numbers (`runPose`, `CROUCH`, `AIR`, `CHEER`…; arm angles: 0 = down, + forward, − back). Reuse it for future cut-scenes. Drawn hats exist for each `hat-*` kit item., lazy-loaded (~119 KB gzipped) and prefetched when a race starts. Reduced motion shows the final frame as a still. Keep scene animation frame-driven (no CSS transitions) so it can also render to video.
+- Remotion is free for individuals and companies of up to 3 people; larger organisations need a Remotion company licence.
 
 ## Immediate production checklist
 
