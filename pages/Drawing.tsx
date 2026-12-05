@@ -86,6 +86,55 @@ type DrawingDraft = {
   updatedAt: number;
 };
 
+/** True when a canvas has no visible pixels (the drawing layer is transparent). */
+const isCanvasBlank = (canvas: HTMLCanvasElement): boolean => {
+  const ctx = canvas.getContext('2d', { willReadFrequently: true } as CanvasRenderingContext2DSettings);
+  if (!ctx || !canvas.width || !canvas.height) return true;
+  const data = new Uint32Array(ctx.getImageData(0, 0, canvas.width, canvas.height).data.buffer);
+  for (let i = 0; i < data.length; i++) {
+    if (data[i] !== 0) return false;
+  }
+  return true;
+};
+
+/** Resolves true when an image data URL contains nothing visible. */
+const isImageBlank = (dataUrl: string): Promise<boolean> =>
+  new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth || img.width;
+      c.height = img.naturalHeight || img.height;
+      const ctx = c.getContext('2d');
+      if (!ctx) return resolve(false);
+      ctx.drawImage(img, 0, 0);
+      resolve(isCanvasBlank(c));
+    };
+    img.onerror = () => resolve(true);
+    img.src = dataUrl;
+  });
+
+/** Draws an image centred and scaled to fit, keeping its shape. */
+const drawContained = (ctx: CanvasRenderingContext2D, img: HTMLImageElement, w: number, h: number) => {
+  const scale = Math.min(w / img.width, h / img.height);
+  const dw = img.width * scale;
+  const dh = img.height * scale;
+  ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+};
+
+const describeAiImageError = (error: unknown): string => {
+  if (error instanceof ApiRequestError && error.status === 429) {
+    return 'The magic paint has run out for today. Please try again tomorrow.';
+  }
+  if (error instanceof ApiRequestError && error.status === 503) {
+    return 'AI pictures are not switched on yet. Ask a grown-up to set them up.';
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return 'You look offline. Connect to the internet and try again.';
+  }
+  return 'The AI picture helper is not answering right now. Please try again in a minute.';
+};
+
 const MUSIC_TRACKS = [
   { id: 'calm', label: 'Calm Forest', url: 'https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3' },
   { id: 'happy', label: 'Happy Day', url: 'https://cdn.pixabay.com/download/audio/2022/01/18/audio_d0a13f69d2.mp3' },
@@ -238,6 +287,10 @@ const DrawingPage: React.FC<DrawingPageProps> = ({ onNavigate }) => {
   const historyStepRef = useRef(-1);
   const canvasSnapshotRef = useRef<string | null>(null);
   const draftLoadedRef = useRef(false);
+  // Backups stay paused until the saved draft has been offered and answered,
+  // so opening the page can never overwrite real art with a blank canvas.
+  const draftResolvedRef = useRef(false);
+  const lastBackupRef = useRef<string | null>(null);
 
   const [appMode, setAppMode] = useState<AppMode>(profile?.mode === 'STUDIO' ? 'STUDIO' : 'KIDS');
   const [showLibrary, setShowLibrary] = useState(false);
@@ -363,9 +416,22 @@ const DrawingPage: React.FC<DrawingPageProps> = ({ onNavigate }) => {
   }, [readQueuedDrawings, writeQueuedDrawings]);
 
   const writeDraftBackup = useCallback((dataUrl: string) => {
+    if (!draftResolvedRef.current) return;
+
+    const title = projectTitle.trim() || 'Untitled Masterpiece';
+    const backupKey = `${title}|${dataUrl}`;
+    if (backupKey === lastBackupRef.current) return;
+
+    if (canvasRef.current && isCanvasBlank(canvasRef.current)) {
+      // Nothing to keep. Drop any old backup so it is not offered again.
+      safeLocalStorage.removeItem(draftKey);
+      lastBackupRef.current = backupKey;
+      return;
+    }
+
     const draft: DrawingDraft = {
       dataUrl,
-      title: projectTitle.trim() || 'Untitled Masterpiece',
+      title,
       projectId,
       version: projectVersion,
       updatedAt: Date.now()
@@ -373,6 +439,7 @@ const DrawingPage: React.FC<DrawingPageProps> = ({ onNavigate }) => {
 
     const stored = safeLocalStorage.setItem(draftKey, JSON.stringify(draft));
     if (stored) {
+      lastBackupRef.current = backupKey;
       setSaveStatus('saved');
       setSaveMessage(`Local draft saved ${new Date(draft.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
     } else {
@@ -441,6 +508,23 @@ const DrawingPage: React.FC<DrawingPageProps> = ({ onNavigate }) => {
     const container = containerRef.current;
     if (!canvas || !container || !bgCanvas || !tempCanvas) return;
 
+    if (!draftLoadedRef.current) {
+      draftLoadedRef.current = true;
+      const draft = readDraftBackup();
+      if (!draft) {
+        draftResolvedRef.current = true;
+      } else {
+        isImageBlank(draft.dataUrl).then((blank) => {
+          if (blank) {
+            safeLocalStorage.removeItem(draftKey);
+            draftResolvedRef.current = true;
+          } else {
+            setPendingDraft(draft);
+          }
+        });
+      }
+    }
+
     if (canvas.width !== container.clientWidth || canvas.height !== container.clientHeight) {
       const w = container.clientWidth;
       const h = container.clientHeight;
@@ -466,13 +550,7 @@ const DrawingPage: React.FC<DrawingPageProps> = ({ onNavigate }) => {
         saveHistory();
       }
     }
-
-    if (!draftLoadedRef.current) {
-      draftLoadedRef.current = true;
-      const draft = readDraftBackup();
-      if (draft) setPendingDraft(draft);
-    }
-  }, [readDraftBackup]);
+  }, [readDraftBackup, draftKey]);
 
   const loadGallery = async () => {
     const g = await StorageService.getDrawings();
@@ -699,14 +777,22 @@ const DrawingPage: React.FC<DrawingPageProps> = ({ onNavigate }) => {
   }, [storyResult]);
 
 
-  const restoreCanvasImage = (dataUrl: string, pushToHistory = true) => {
+  const restoreCanvasImage = (dataUrl: string, pushToHistory = true, fit: 'stretch' | 'natural' = 'stretch') => {
     const img = new Image();
     img.src = dataUrl;
     img.onload = () => {
       const ctx = canvasRef.current?.getContext('2d');
       if (ctx && canvasRef.current) {
-        ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
-        ctx.drawImage(img, 0, 0, canvasRef.current.width, canvasRef.current.height);
+        const { width, height } = canvasRef.current;
+        ctx.clearRect(0, 0, width, height);
+        if (fit === 'natural') {
+          // A draft was saved at this screen's size. Keep its shape, and only
+          // shrink it if this screen is smaller.
+          const scale = Math.min(1, width / img.width, height / img.height);
+          ctx.drawImage(img, 0, 0, img.width * scale, img.height * scale);
+        } else {
+          ctx.drawImage(img, 0, 0, width, height);
+        }
         canvasSnapshotRef.current = canvasRef.current.toDataURL('image/png');
         if (pushToHistory) saveHistory();
       }
@@ -717,7 +803,8 @@ const DrawingPage: React.FC<DrawingPageProps> = ({ onNavigate }) => {
     setProjectTitle(draft.title || 'Recovered Masterpiece');
     setProjectId(draft.projectId || `drawing-${Date.now()}`);
     setProjectVersion(draft.version || 1);
-    restoreCanvasImage(draft.dataUrl, true);
+    draftResolvedRef.current = true;
+    restoreCanvasImage(draft.dataUrl, true, 'natural');
     setSaveStatus('saved');
     setSaveMessage(`Restored local draft from ${new Date(draft.updatedAt).toLocaleString()}`);
     setPendingDraft(null);
@@ -725,6 +812,7 @@ const DrawingPage: React.FC<DrawingPageProps> = ({ onNavigate }) => {
 
   const discardDraft = () => {
     safeLocalStorage.removeItem(draftKey);
+    draftResolvedRef.current = true;
     setPendingDraft(null);
     setSaveStatus('idle');
     setSaveMessage('Draft discarded');
@@ -777,7 +865,13 @@ const DrawingPage: React.FC<DrawingPageProps> = ({ onNavigate }) => {
       setIsGenerating(true);
       setLoadingText(t('drawing.loadingDrawing'));
       AudioService.speak("I'm drawing it now!");
-      const imageUrl = await AIService.generateColoringPage(item.prompt);
+      setAiError(null);
+      let imageUrl: string | null = null;
+      try {
+        imageUrl = await AIService.generateColoringPage(item.prompt);
+      } catch (error) {
+        setAiError(describeAiImageError(error));
+      }
       setIsGenerating(false);
       if (imageUrl && canvasRef.current) {
         const img = new Image();
@@ -787,7 +881,7 @@ const DrawingPage: React.FC<DrawingPageProps> = ({ onNavigate }) => {
           const ctx = canvasRef.current?.getContext('2d');
           if (ctx && canvasRef.current) {
             ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
-            ctx.drawImage(img, 0, 0, canvasRef.current.width, canvasRef.current.height);
+            drawContained(ctx, img, canvasRef.current.width, canvasRef.current.height);
             saveHistory();
           }
         };
@@ -805,20 +899,19 @@ const DrawingPage: React.FC<DrawingPageProps> = ({ onNavigate }) => {
     AudioService.speak("Adding magic!");
     try {
       const currentImage = canvasRef.current.toDataURL('image/png');
+      if (isCanvasBlank(canvasRef.current)) {
+        setAiError('Draw something first, then I can add the magic.');
+        return;
+      }
       const result = await AIService.transformSketch(currentImage);
-      if (!result) throw new Error('The AI returned no image.');
 
       setTransformedImage(result);
       AudioService.speak("Wow! Saved to your gallery.");
       await handleSaveToGallery(result, true);
     } catch (error) {
-      const quotaExhausted = error instanceof ApiRequestError && error.status === 429;
-      setAiError(
-        quotaExhausted
-          ? 'AI image quota is exhausted for the configured Gemini key. Add billing or use a key with image-generation quota, then try again.'
-          : 'The AI image service is unavailable right now. Please try again later.'
-      );
-      AudioService.speak(quotaExhausted ? "The AI image quota is exhausted." : "Magic spell failed.");
+      console.error('Transform failed', error);
+      setAiError(describeAiImageError(error));
+      AudioService.speak("Magic spell failed. Let's try again soon.");
     } finally {
       setIsGenerating(false);
     }
@@ -826,10 +919,22 @@ const DrawingPage: React.FC<DrawingPageProps> = ({ onNavigate }) => {
 
   const handleAutoFix = async () => {
     if (!canvasRef.current) return;
+    setAiError(null);
+    if (isCanvasBlank(canvasRef.current)) {
+      setAiError('Draw something first, then I can tidy it up.');
+      return;
+    }
     setIsGenerating(true);
     setLoadingText(t('drawing.loadingClean'));
     const current = canvasRef.current.toDataURL();
-    const cleaned = await AIService.cleanupDrawing(current);
+    let cleaned: string | null = null;
+    try {
+      cleaned = await AIService.cleanupDrawing(current);
+    } catch (error) {
+      console.error('Fix failed', error);
+      setAiError(describeAiImageError(error));
+      AudioService.speak("Magic spell failed. Let's try again soon.");
+    }
     setIsGenerating(false);
     if (cleaned) {
       const img = new Image();
@@ -838,7 +943,7 @@ const DrawingPage: React.FC<DrawingPageProps> = ({ onNavigate }) => {
         const ctx = canvasRef.current?.getContext('2d');
         if (ctx) {
           ctx.clearRect(0, 0, canvasRef.current!.width, canvasRef.current!.height);
-          ctx.drawImage(img, 0, 0, canvasRef.current!.width, canvasRef.current!.height);
+          drawContained(ctx, img, canvasRef.current!.width, canvasRef.current!.height);
           saveHistory();
         }
       }
@@ -1077,7 +1182,7 @@ const DrawingPage: React.FC<DrawingPageProps> = ({ onNavigate }) => {
           <div className="flex items-start gap-3">
             <Sparkles className="mt-0.5 shrink-0 text-amber-400" size={22} />
             <div className="min-w-0 flex-1">
-              <p className="font-display text-lg text-amber-300">AI image unavailable</p>
+              <p className="font-display text-lg text-amber-300">Magic paused</p>
               <p className="mt-1 text-sm leading-6 text-slate-200">{aiError}</p>
             </div>
             <button

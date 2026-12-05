@@ -45,38 +45,56 @@ const optimizeImage = (dataUrl: string): Promise<string> =>
     img.onerror = () => resolve(dataUrl);
   });
 
+/**
+ * Prepare a drawing for the image model: fit inside 512x512 (the FLUX.2 limit)
+ * and flatten onto white. The drawing canvas is transparent, and models read
+ * transparent pixels as black, which turned sketches into dark blobs.
+ */
+const prepareForImageModel = (dataUrl: string, maxSide = 512): Promise<string> =>
+  new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return resolve(dataUrl);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL("image/jpeg", 0.92));
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+
+type ImageMode = "transform" | "cleanup" | "coloring";
+
+async function requestImage(mode: ImageMode, payload: Record<string, unknown>): Promise<string> {
+  const data = await postJson<{ imageDataUrl: string }>(
+    "/api/ai/transform-sketch",
+    { mode, ...payload },
+    IMAGE_API_BASE
+  );
+  if (!data?.imageDataUrl) throw new Error("The AI returned no image.");
+  return data.imageDataUrl;
+}
+
 export const AIService = {
-  async generateColoringPage(topic: string): Promise<string | null> {
-    try {
-      const data = await postJson<{ imageDataUrl: string }>("/api/ai/coloring-page", {
-        topic,
-      });
-      return data.imageDataUrl || null;
-    } catch (e) {
-      console.error("generateColoringPage error", e);
-      return null;
-    }
+  /** Throws on failure so the caller can explain what went wrong. */
+  async generateColoringPage(topic: string): Promise<string> {
+    return requestImage("coloring", { topic });
   },
 
-  async transformSketch(imageBase64: string): Promise<string | null> {
-    const optimized = await optimizeImage(imageBase64);
-    const data = await postJson<{ imageDataUrl: string }>("/api/ai/transform-sketch", {
-      imageDataUrl: optimized,
-    }, IMAGE_API_BASE);
-    return data.imageDataUrl || null;
+  /** Throws on failure so the caller can explain what went wrong. */
+  async transformSketch(imageBase64: string): Promise<string> {
+    return requestImage("transform", { imageDataUrl: await prepareForImageModel(imageBase64) });
   },
 
-  async cleanupDrawing(imageBase64: string): Promise<string | null> {
-    try {
-      const optimized = await optimizeImage(imageBase64);
-      const data = await postJson<{ imageDataUrl: string }>("/api/ai/cleanup-drawing", {
-        imageDataUrl: optimized,
-      });
-      return data.imageDataUrl || null;
-    } catch (e) {
-      console.error("cleanupDrawing error", e);
-      return null;
-    }
+  /** Throws on failure so the caller can explain what went wrong. */
+  async cleanupDrawing(imageBase64: string): Promise<string> {
+    return requestImage("cleanup", { imageDataUrl: await prepareForImageModel(imageBase64) });
   },
 
   async generateStoryFromAssets(drawings: string[]): Promise<StoryResult | null> {
